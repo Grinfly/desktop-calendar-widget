@@ -19,14 +19,14 @@ import { ResizeHandles } from "./components/ResizeHandles";
 import { TitleBar } from "./components/TitleBar";
 import { HolidayFx } from "./components/HolidayFx";
 import { WorldFx } from "./components/WorldFx";
+import { ExtensionSlot } from "./extensions/ExtensionSlot";
 import { ExtensionProvider, useExtensions } from "./extensions/ExtensionContext";
 import "./styles/global.css";
 
 type PickerMode = "month" | "date" | "copy" | null;
 
-function AppShell() {
+function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
   useDateTick();
-  const tasks = useTasks();
   const extensions = useExtensions();
   const {
     data,
@@ -62,7 +62,6 @@ function AppShell() {
   } = tasks;
   const {
     loaded: extensionsLoaded,
-    manifests,
     getDaySubLabel,
     getDayBadge,
     getDayAtmosphere,
@@ -70,8 +69,7 @@ function AppShell() {
   } = extensions;
 
   const dayBadge =
-    (data.settings.showWorkRestBadges ?? true) &&
-    manifests.some((manifest) => manifest.id === "lunar")
+    (data.settings.showWorkRestBadges ?? true) && extensions.hasDayBadges
       ? getDayBadge
       : undefined;
 
@@ -178,7 +176,7 @@ function AppShell() {
     let locked = false;
     let unlockTimer = 0;
     const onWheel = (event: WheelEvent) => {
-      if (event.deltaY === 0) return;
+      if (event.deltaY === 0 || (event.target instanceof Element && event.target.closest(".extension-slot"))) return;
       event.preventDefault();
       if (locked) return;
       locked = true;
@@ -434,6 +432,9 @@ function AppShell() {
             {mainContent}
           </>
         )}
+        {!showSettings && !showLongTermTasks && !showMonthSummary && pickerMode === null && !detailTaskId && (
+          <ExtensionSlot slot="dashboard" />
+        )}
         </div>
       </div>
     </div>
@@ -441,9 +442,10 @@ function AppShell() {
 }
 
 export default function App() {
+  const tasks = useTasks();
   return (
-    <ExtensionProvider>
-      <AppShell />
+    <ExtensionProvider tasks={tasks}>
+      <AppShell tasks={tasks} />
     </ExtensionProvider>
   );
 }
