@@ -6,7 +6,13 @@ mod small_bean;
 mod storage;
 mod wallpaper;
 
-use std::sync::Mutex;
+use std::{
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Arc, Mutex,
+    },
+    time::Duration,
+};
 
 use serde::Deserialize;
 use tauri::{
@@ -435,7 +441,7 @@ async fn set_pin_mode(
 }
 
 #[tauri::command]
-async fn save_window_bounds(window: tauri::WebviewWindow) -> Result<(), String> {
+fn save_window_bounds(window: tauri::WebviewWindow) -> Result<(), String> {
     if window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(false) {
         return Ok(());
     }
@@ -451,6 +457,46 @@ async fn save_window_bounds(window: tauri::WebviewWindow) -> Result<(), String> 
     }
 
     persist_window_bounds(position.x, position.y, size.width, size.height)
+}
+
+struct WindowBoundsSaver {
+    requests: mpsc::Sender<(u64, tauri::WebviewWindow)>,
+    revision: Arc<AtomicU64>,
+}
+
+impl WindowBoundsSaver {
+    fn new() -> Self {
+        let (requests, receiver) = mpsc::channel::<(u64, tauri::WebviewWindow)>();
+        let revision = Arc::new(AtomicU64::new(0));
+        let latest = Arc::clone(&revision);
+        std::thread::spawn(move || {
+            while let Ok(mut request) = receiver.recv() {
+                while let Ok(next) = receiver.recv_timeout(Duration::from_millis(200)) {
+                    request = next;
+                }
+                let (revision, window) = request;
+                let latest = Arc::clone(&latest);
+                let main_window = window.clone();
+                let _ = window.run_on_main_thread(move || {
+                    // The window can move again while this callback is waiting to run.
+                    if latest.load(Ordering::Relaxed) == revision {
+                        let _ = save_window_bounds(main_window);
+                    }
+                });
+            }
+        });
+        Self { requests, revision }
+    }
+
+    fn schedule(&self, window: tauri::WebviewWindow) {
+        let revision = self.revision.fetch_add(1, Ordering::Relaxed) + 1;
+        let _ = self.requests.send((revision, window));
+    }
+
+    fn flush(&self, window: tauri::WebviewWindow) {
+        self.revision.fetch_add(1, Ordering::Relaxed);
+        let _ = save_window_bounds(window);
+    }
 }
 
 fn persist_window_bounds(x: i32, y: i32, width: u32, height: u32) -> Result<(), String> {
@@ -476,6 +522,7 @@ fn persist_window_bounds(x: i32, y: i32, width: u32, height: u32) -> Result<(), 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(WindowBoundsSaver::new())
         .invoke_handler(tauri::generate_handler![
             load_data,
             save_data,
@@ -564,6 +611,7 @@ pub fn run() {
                             reveal_window(&window);
                         }
                         "hide" => {
+                            app.state::<WindowBoundsSaver>().flush(window.clone());
                             let _ = window.hide();
                         }
                         "pin_floating" => {
@@ -573,6 +621,7 @@ pub fn run() {
                             switch_pin_mode(app, &window, "desktop");
                         }
                         "quit" => {
+                            app.state::<WindowBoundsSaver>().flush(window);
                             app.exit(0);
                         }
                         _ => {}
@@ -587,7 +636,11 @@ pub fn run() {
                     {
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
-                            if window_is_practically_visible(&window) {
+                            if small_bean::is_collapsed() {
+                                reveal_window(&window);
+                                let _ = app.emit_to("main", "small-bean-locate", ());
+                            } else if window_is_practically_visible(&window) {
+                                app.state::<WindowBoundsSaver>().flush(window.clone());
                                 let _ = window.hide();
                             } else {
                                 reveal_window(&window);
@@ -619,16 +672,18 @@ pub fn run() {
             if window.label() != "main" {
                 return;
             }
+            let app = window.app_handle();
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if let Some(main_window) = app.get_webview_window("main") {
+                    app.state::<WindowBoundsSaver>().flush(main_window);
+                }
                 let _ = window.hide();
                 api.prevent_close();
             }
 
             if let WindowEvent::Moved { .. } | WindowEvent::Resized { .. } = event {
-                if let Some(main_window) = window.app_handle().get_webview_window("main") {
-                    let _ = tauri::async_runtime::block_on(async {
-                        save_window_bounds(main_window).await
-                    });
+                if let Some(main_window) = app.get_webview_window("main") {
+                    app.state::<WindowBoundsSaver>().schedule(main_window);
                 }
             }
         })

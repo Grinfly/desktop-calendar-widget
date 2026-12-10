@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{LogicalSize, WebviewWindow};
 
 const BEAN_SIZE: u32 = 56;
+const BEAN_HEADROOM: i32 = 24;
 static SWITCHING: AtomicBool = AtomicBool::new(false);
 static STATE: Mutex<BeanState> = Mutex::new(BeanState {
     enabled: false,
@@ -88,6 +89,20 @@ fn clamp_rect(position: i32, length: u32, start: i32, available: u32) -> i32 {
         start,
         start.saturating_add_unsigned(available.saturating_sub(length)),
     )
+}
+
+// The saved position still marks the top of the original 56px bean area.
+fn shift_bean_y(position: Point, logical_pixels: i32, scale: f64) -> Point {
+    Point {
+        y: position
+            .y
+            .saturating_add((f64::from(logical_pixels) * scale).round() as i32),
+        ..position
+    }
+}
+
+fn bean_anchor(window: &WebviewWindow, position: Point) -> Point {
+    shift_bean_y(position, BEAN_HEADROOM, window.scale_factor().unwrap_or(1.0))
 }
 
 fn monitor_for(window: &WebviewWindow, point: Point) -> tauri::Result<Option<tauri::Monitor>> {
@@ -172,18 +187,22 @@ fn collapse(
     };
     let wanted = saved.position.unwrap_or(origin);
     let monitor = monitor_for(window, wanted)?;
+    let scale = monitor.as_ref().map_or(1.0, |m| m.scale_factor());
     let mut rect = Bounds {
-        position: wanted,
+        position: shift_bean_y(wanted, -BEAN_HEADROOM, scale),
         width: BEAN_SIZE,
-        height: BEAN_SIZE,
+        height: BEAN_SIZE + BEAN_HEADROOM as u32,
     };
     rect.position = clamp_to_monitor(rect, monitor.as_ref());
     place(window, rect, true)?;
+    let anchor = shift_bean_y(rect.position, BEAN_HEADROOM, scale);
+    // Making room near the screen edge should not count as dragging the bean.
+    let origin = saved.origin.filter(|origin| Some(*origin) != saved.position);
     Ok(BeanState {
         enabled: true,
         collapsed: true,
-        position: Some(rect.position),
-        origin: saved.origin.or(Some(rect.position)),
+        position: Some(anchor),
+        origin: origin.or(Some(anchor)),
         expanded: Some(expanded),
     })
 }
@@ -236,7 +255,8 @@ fn change(window: &WebviewWindow, enabled: bool, collapsed: bool) -> Result<Pres
             collapse(window, before, BeanState::default()).map_err(|err| err.to_string())?
         } else {
             let expanded = if current.collapsed {
-                expand(window, current, before.position).map_err(|err| err.to_string())?
+                expand(window, current, bean_anchor(window, before.position))
+                    .map_err(|err| err.to_string())?
             } else {
                 before
             };
@@ -293,7 +313,7 @@ pub fn is_collapsed() -> bool {
 
 pub fn ensure_on_screen(window: &WebviewWindow) {
     let Ok(rect) = bounds(window) else { return };
-    if let Ok(monitor) = monitor_for(window, rect.position) {
+    if let Ok(monitor) = monitor_for(window, bean_anchor(window, rect.position)) {
         let point = clamp_to_monitor(rect, monitor.as_ref());
         if point != rect.position {
             if let Ok(position) =
@@ -318,7 +338,7 @@ pub fn handle_bounds(window: &WebviewWindow) -> bool {
             }
             let mut next = current;
             if current.collapsed {
-                next.position = Some(rect.position);
+                next.position = Some(bean_anchor(window, rect.position));
             } else if rect.width >= crate::MIN_WINDOW_WIDTH
                 && rect.height >= crate::MIN_WINDOW_HEIGHT
             {
@@ -386,6 +406,16 @@ mod tests {
             expanded_origin(Point { x: -100, y: 80 }, 360, 1.25),
             Point { x: -480, y: 80 }
         );
+    }
+
+    #[test]
+    fn bounce_headroom_keeps_the_saved_position_at_different_scales() {
+        let anchor = Point { x: -100, y: 80 };
+        for (scale, expected_y) in [(1.0, 56), (1.25, 50), (1.5, 44)] {
+            let top = shift_bean_y(anchor, -BEAN_HEADROOM, scale);
+            assert_eq!(top, Point { x: anchor.x, y: expected_y });
+            assert_eq!(shift_bean_y(top, BEAN_HEADROOM, scale), anchor);
+        }
     }
 
     #[test]

@@ -153,23 +153,37 @@ button {
 }
 
 .small-bean {
+  position: relative;
   display: grid;
   width: 100%;
   height: 100%;
-  place-items: center;
+  padding-bottom: 5px;
+  place-items: end center;
 }
 
 .small-bean button {
-  display: grid;
+  position: relative;
+  z-index: 1;
   width: 46px;
   height: 46px;
-  padding: 3px;
-  border: 1px solid #e5dfd4;
+  padding: 0;
+  border: 0;
   border-radius: 14px;
-  background: #f7f3ec;
-  place-items: center;
+  background: transparent;
   touch-action: none;
   -webkit-app-region: no-drag;
+}
+
+.small-bean-face {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+  border: 1px solid #e5dfd4;
+  border-radius: inherit;
+  background: #f7f3ec;
+  place-items: center;
+  pointer-events: none;
 }
 
 .small-bean button:focus-visible {
@@ -181,6 +195,21 @@ button {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  pointer-events: none;
+}
+
+.small-bean-sparks {
+  position: absolute;
+  inset: auto 0 0;
+  height: 56px;
+  background:
+    radial-gradient(circle at 9% 13%, #ebf6df 0 1.6px, #58775a 1.9px 2.55px, transparent 2.9px),
+    radial-gradient(circle at 25% 6%, #a6c996 0 0.9px, #58775a 1.15px 1.5px, transparent 1.85px),
+    radial-gradient(circle at 92% 15%, #a6c996 0 1.45px, #58775a 1.7px 2.2px, transparent 2.55px),
+    radial-gradient(circle at 96% 65%, #ebf6df 0 0.8px, #58775a 1.05px 1.5px, transparent 1.8px),
+    radial-gradient(circle at 82% 92%, #ebf6df 0 1.75px, #58775a 2px 2.55px, transparent 2.9px),
+    radial-gradient(circle at 10% 89%, #a6c996 0 1.1px, #58775a 1.35px 1.85px, transparent 2.2px);
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -2015,6 +2044,7 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .day-cell {
     transition: none;
   }
