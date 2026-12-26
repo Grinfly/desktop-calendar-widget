@@ -374,6 +374,8 @@ pub async fn set_small_bean_mode(
     if !cfg!(windows) {
         return Err("小蚕豆模式仅支持 Windows".into());
     }
+    #[cfg(windows)]
+    crate::taskbar_clock::restore(&window);
     change(&window, enabled, enabled)
 }
 
@@ -385,6 +387,8 @@ pub async fn set_small_bean_collapsed(
     if !state().enabled {
         return Err("小蚕豆模式尚未开启".into());
     }
+    #[cfg(windows)]
+    crate::taskbar_clock::restore(&window);
     change(&window, true, collapsed)
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
-interface SmallBeanState {
+export interface SmallBeanState {
   available: boolean;
   enabled: boolean;
   collapsed: boolean;
@@ -44,6 +44,7 @@ export function useSmallBean(flush: () => Promise<void>) {
 
   return {
     ...state, busy, error,
+    syncState: setState,
     setEnabled: (enabled: boolean) => change("set_small_bean_mode", { enabled }),
     setCollapsed: (collapsed: boolean) => change("set_small_bean_collapsed", { collapsed }),
   };

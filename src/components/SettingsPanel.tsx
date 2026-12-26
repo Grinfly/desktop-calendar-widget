@@ -7,6 +7,7 @@ import { openSettingsMenu } from "../lib/settingsMenu";
 import type { AppData } from "../lib/types";
 import { APP_VERSION } from "../lib/version";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Tooltip } from "./Tooltip";
 
 interface CityInfo {
   name: string;
@@ -524,6 +525,7 @@ function CityPicker() {
 }
 
 interface SettingsPanelProps {
+  clock?: { enabled: boolean; busy: boolean; error: string | null; setEnabled: (enabled: boolean) => Promise<void> };
   smallBean?: { enabled: boolean; busy: boolean; error: string | null; setEnabled: (value: boolean) => Promise<boolean> };
   taskData: Pick<AppData, "tasks" | "longTermTasks">;
   onImportTaskBackup: (backup: TaskBackup) => void;
@@ -540,6 +542,7 @@ interface SettingsPanelProps {
 
 export function SettingsPanel({
   smallBean,
+  clock,
   taskData,
   onImportTaskBackup,
   backgroundOpacity,
@@ -554,12 +557,20 @@ export function SettingsPanel({
 }: SettingsPanelProps) {
   const { manifests, states, install, uninstall, setEnabled, busy, worldEvent, error, appearance } = useExtensions();
   const hasCustomTextColor = appearance?.color != null || appearance?.autoContrast === true;
+  const [expandedExtensionId, setExpandedExtensionId] = useState<string | null>(null);
+  const expandedExtension = useRef<HTMLLIElement>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupStatus, setBackupStatus] = useState<{ text: string; error?: boolean } | null>(null);
   const [pendingUninstall, setPendingUninstall] = useState<{
     id: string;
     name: string;
   } | null>(null);
+
+  useLayoutEffect(() => {
+    if (expandedExtensionId !== null) {
+      expandedExtension.current?.scrollIntoView({ block: "start", inline: "nearest" });
+    }
+  }, [expandedExtensionId]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -611,6 +622,18 @@ export function SettingsPanel({
       <div className="settings-toolbar">
         <h2 className="settings-title">设置</h2>
       </div>
+
+      {clock && (
+        <div className="settings-section">
+          <label className="settings-toggle">
+            <input type="checkbox" checked={clock.enabled} disabled={clock.busy}
+              onChange={(event) => void clock.setEnabled(event.target.checked)} />
+            替换系统时间日期面板
+          </label>
+          <p className="settings-hint">点击主屏任务栏时间打开今天的待办，再次点击或点击外部收起。开启时隐藏桌面小蚕豆，关闭后恢复原设置。</p>
+          {clock.error && <p className="settings-error" role="status">{clock.error}</p>}
+        </div>
+      )}
 
       {smallBean && (
         <div className="settings-section">
@@ -707,65 +730,85 @@ export function SettingsPanel({
           </p>
         ) : (
           <ul className="settings-ext-list">
-            {states.map(({ manifest, status, error: extensionError }) => (
-              <li key={manifest.id} className="settings-ext-item">
-                <div className="settings-ext-row">
-                  <div className="settings-ext-copy">
-                    <span className="settings-ext-name">{manifest.name}</span>
-                    {manifest.description ? (
-                      <span className="settings-ext-desc">
-                        {manifest.description}
-                      </span>
+            {states.map(({ manifest, status, error: extensionError }) => {
+              const expanded = expandedExtensionId === manifest.id;
+              const detailsId = "settings-extension-" + manifest.id;
+              return (
+                <li
+                  key={manifest.id}
+                  ref={expanded ? expandedExtension : null}
+                  className={expanded ? "settings-ext-item is-expanded" : "settings-ext-item"}
+                >
+                  <div className="settings-ext-header">
+                    <button
+                      type="button"
+                      className="settings-ext-trigger"
+                      aria-expanded={expanded}
+                      aria-controls={detailsId}
+                      onClick={() => setExpandedExtensionId((current) => current === manifest.id ? null : manifest.id)}
+                    >
+                      <span>{manifest.name}</span>
+                    </button>
+                    {expanded && manifest.description && (
+                      <Tooltip content={manifest.description} wrap>
+                        <span className="settings-ext-info" role="img" tabIndex={0}>?</span>
+                      </Tooltip>
+                    )}
+                  </div>
+                  <div id={detailsId} className="settings-ext-details" hidden={!expanded}>
+                    <div className="settings-ext-row">
+                      <p className={extensionError ? "settings-error" : "extension-status"} role="status">
+                        {extensionError ?? ({ active: "已启用", disabled: "已停用", loading: "加载中…", error: "加载失败", incompatible: "版本不兼容" }[status])}
+                      </p>
+                      <div className="settings-ext-actions">
+                        <button
+                          type="button"
+                          className="settings-action-button"
+                          disabled={busy || status === "incompatible" || status === "loading"}
+                          onClick={() => void setEnabled(manifest.id, status !== "active")}
+                        >
+                          {status === "active" ? "停用" : status === "error" ? "重试" : "启用"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="settings-action-button danger"
+                          onClick={() =>
+                            setPendingUninstall({
+                              id: manifest.id,
+                              name: manifest.name,
+                            })
+                          }
+                        >
+                          卸载
+                        </button>
+                      </div>
+                    </div>
+                    <ExtensionSlot slot="settings" extensionId={manifest.id} />
+                    {manifest.id === "lunar" && status === "active" ? (
+                      <label className="settings-toggle">
+                        <input
+                          type="checkbox"
+                          checked={showWorkRestBadges}
+                          onChange={(event) =>
+                            onShowWorkRestBadgesChange(event.target.checked)
+                          }
+                        />
+                        显示班休
+                      </label>
+                    ) : null}
+                    {expanded && manifest.id === "world-invasion" && status === "active" ? (
+                      <div style={{ marginTop: 2 }}>
+                        <CityPicker />
+                        <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>
+                          当前状态：{worldEvent ? <strong style={{ color: "var(--text)" }}>{worldEvent.label}</strong> : "🌤 晴朗平静"}
+                        </div>
+                      </div>
                     ) : null}
                   </div>
-                  <button
-                    type="button"
-                    className="settings-action-button"
-                    disabled={busy || status === "incompatible" || status === "loading"}
-                    onClick={() => void setEnabled(manifest.id, status !== "active")}
-                  >
-                    {status === "active" ? "停用" : status === "error" ? "重试" : "启用"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="settings-action-button danger"
-                    onClick={() =>
-                      setPendingUninstall({
-                        id: manifest.id,
-                        name: manifest.name,
-                      })
-                    }
-                  >
-                    卸载
-                  </button>
-                </div>
-                <p className={extensionError ? "settings-error" : "extension-status"} role="status">
-                  {extensionError ?? ({ active: "已启用", disabled: "已停用", loading: "加载中…", error: "加载失败", incompatible: "版本不兼容" }[status])}
-                </p>
-                <ExtensionSlot slot="settings" extensionId={manifest.id} />
-                {manifest.id === "lunar" && status === "active" ? (
-                  <label className="settings-toggle">
-                    <input
-                      type="checkbox"
-                      checked={showWorkRestBadges}
-                      onChange={(event) =>
-                        onShowWorkRestBadgesChange(event.target.checked)
-                      }
-                    />
-                    显示班休
-                  </label>
-                ) : null}
-                {manifest.id === "world-invasion" && status === "active" ? (
-                  <div style={{ marginTop: 2 }}>
-                    <CityPicker />
-                    <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>
-                      当前状态：{worldEvent ? <strong style={{ color: "var(--text)" }}>{worldEvent.label}</strong> : "🌤 晴朗平静"}
-                    </div>
-                  </div>
-                ) : null}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
         {error ? <p className="settings-error">{error}</p> : null}

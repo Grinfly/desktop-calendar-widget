@@ -33,6 +33,7 @@ export type AppView = "calendar" | "tasks";
 
 export interface AppSettings {
   pinMode: PinMode;
+  replaceSystemClock?: boolean;
   position: Position;
   size: Size;
   lastView: AppView;
@@ -54,6 +55,7 @@ export interface AppData {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   pinMode: "floating",
+  replaceSystemClock: false,
   position: { x: 120, y: 80 },
   size: { width: 300, height: 360 },
   lastView: "calendar",

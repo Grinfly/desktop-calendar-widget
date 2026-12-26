@@ -8,6 +8,7 @@ import {
   toMonthKey,
 } from "./lib/dates";
 import { useDateTick } from "./hooks/useDateTick";
+import { useTaskbarClock } from "./hooks/useTaskbarClock";
 import { useSmallBean } from "./hooks/useSmallBean";
 import { useTasks } from "./hooks/useTasks";
 import { CalendarGrid } from "./components/CalendarGrid";
@@ -196,8 +197,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     };
   }, [view, showSettings, showMonthSummary, showLongTermTasks, pickerMode, setCurrentMonth]);
 
-  const openTodayFromBean = async () => {
-    if (!await smallBean.setCollapsed(false)) return;
+  const openToday = () => {
     setPickerMode(null);
     setShowSettings(false);
     setShowMonthSummary(false);
@@ -208,6 +208,18 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     setCurrentMonth(today);
     selectDate(today);
   };
+
+  const openTodayFromBean = async () => {
+    if (await smallBean.setCollapsed(false)) openToday();
+  };
+
+  const clock = useTaskbarClock(
+    loaded && smallBean.available,
+    data.settings.replaceSystemClock === true,
+    enabled => tasks.updateSettings({ replaceSystemClock: enabled }),
+    openToday,
+    smallBean.syncState,
+  );
 
   if (smallBean.collapsed) {
     return <SmallBeanButton disabled={!loaded || !extensionsLoaded || smallBean.busy}
@@ -250,7 +262,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
       ? openMonthSummary
       : undefined;
   const closeSettings = () => setShowSettings(false);
-  const collapseToBean = smallBean.enabled && !smallBean.busy
+  const collapseToBean = !clock?.enabled && smallBean.enabled && !smallBean.busy
     ? () => void smallBean.setCollapsed(true)
     : undefined;
   const goToTodayMonth = () => {
@@ -262,7 +274,8 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
 
   const mainContent = showSettings ? (
     <SettingsPanel
-      smallBean={smallBean.available ? smallBean : undefined}
+      smallBean={smallBean.available && !clock?.enabled ? smallBean : undefined}
+      clock={clock}
       taskData={data}
       onImportTaskBackup={importTaskBackup}
       backgroundOpacity={data.settings.backgroundOpacity ?? 100}

@@ -18,6 +18,7 @@ type TooltipPlacement = "top" | "bottom";
 interface TooltipProps {
   content: string;
   placement?: TooltipPlacement;
+  wrap?: boolean;
   children: ReactNode;
 }
 
@@ -28,6 +29,7 @@ const EDGE_PADDING = 8;
 export function Tooltip({
   content,
   placement = "bottom",
+  wrap = false,
   children,
 }: TooltipProps) {
   const [open, setOpen] = useState(false);
@@ -167,7 +169,7 @@ export function Tooltip({
         createPortal(
           <span
             ref={tipRef}
-            className="tooltip-popup"
+            className={wrap ? "tooltip-popup tooltip-popup-wrap" : "tooltip-popup"}
             role="tooltip"
             style={{
               ...coords,

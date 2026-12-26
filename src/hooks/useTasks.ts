@@ -475,6 +475,7 @@ export function useTasks() {
     selectDate,
     goToCalendar,
     togglePinMode,
+    updateSettings,
     setBackgroundOpacity,
     setShowWorkRestBadges,
     setFollowWallpaper,

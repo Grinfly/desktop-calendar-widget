@@ -5,6 +5,8 @@ mod image_preview;
 mod small_bean;
 mod storage;
 mod wallpaper;
+#[cfg(windows)]
+mod taskbar_clock;
 
 use std::{
     sync::{
@@ -101,6 +103,8 @@ fn bounds_visible_on_monitors(
 struct Settings {
     #[serde(rename = "pinMode")]
     pin_mode: String,
+    #[serde(default, rename = "replaceSystemClock")]
+    replace_system_clock: bool,
     position: Position,
     #[serde(default)]
     size: Size,
@@ -334,7 +338,7 @@ fn window_is_practically_visible(window: &tauri::WebviewWindow) -> bool {
         )
 }
 
-fn restore_window_state(app: &tauri::AppHandle) -> Result<(), String> {
+fn restore_window_state(app: &tauri::AppHandle) -> Result<bool, String> {
     let window = app
         .get_webview_window("main")
         .ok_or("找不到主窗口")?;
@@ -349,11 +353,14 @@ fn restore_window_state(app: &tauri::AppHandle) -> Result<(), String> {
         data.settings.size.width,
         data.settings.size.height,
     );
-    small_bean::restore(&window);
+    let clock = cfg!(windows) && data.settings.replace_system_clock;
+    if !clock {
+        small_bean::restore(&window);
+    }
     apply_pin_mode(&window, &data.settings.pin_mode)?;
     apply_window_rounded_clip(&window);
 
-    Ok(())
+    Ok(clock)
 }
 
 /// Disable DWM corner rounding (it draws a system drop-shadow) and clear any region clip.
@@ -430,11 +437,31 @@ fn preserve_saved_bounds(stored: &serde_json::Value, next: &mut serde_json::Valu
 }
 
 #[tauri::command]
+fn set_taskbar_clock(window: tauri::WebviewWindow, enabled: bool) -> Result<small_bean::Presentation, String> {
+    #[cfg(windows)]
+    {
+        if let Err(error) = taskbar_clock::configure(&window, enabled) {
+            reveal_window(&window);
+            return Err(error);
+        }
+        if !enabled {
+            small_bean::restore(&window);
+            reveal_window(&window);
+        }
+        Ok(small_bean::get_small_bean_state())
+    }
+    #[cfg(not(windows))]
+    Err("仅 Windows 支持任务栏时钟".into())
+}
+
+#[tauri::command]
 async fn set_pin_mode(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     mode: String,
 ) -> Result<(), String> {
+    #[cfg(windows)]
+    taskbar_clock::restore(&window);
     apply_pin_mode(&window, &mode)?;
     sync_tray_pin_checks(&app, &mode);
     Ok(())
@@ -442,6 +469,10 @@ async fn set_pin_mode(
 
 #[tauri::command]
 fn save_window_bounds(window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    if taskbar_clock::owns_window() {
+        return Ok(());
+    }
     if window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(false) {
         return Ok(());
     }
@@ -531,6 +562,7 @@ pub fn run() {
             image_preview::open_task_image_preview,
             image_preview::load_task_image_preview,
             set_pin_mode,
+            set_taskbar_clock,
             save_window_bounds,
             small_bean::get_small_bean_state,
             small_bean::set_small_bean_mode,
@@ -606,6 +638,12 @@ pub fn run() {
                         None => return,
                     };
 
+                    #[cfg(windows)]
+                    if matches!(event.id.as_ref(), "hide" | "quit") {
+                        taskbar_clock::dismiss(&window);
+                    } else {
+                        taskbar_clock::restore(&window);
+                    }
                     match event.id.as_ref() {
                         "show" => {
                             reveal_window(&window);
@@ -636,6 +674,15 @@ pub fn run() {
                     {
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
+                            #[cfg(windows)]
+                            {
+                                if taskbar_clock::dismiss(&window) { return; }
+                                if taskbar_clock::owns_window() {
+                                    taskbar_clock::restore(&window);
+                                    reveal_window(&window);
+                                    return;
+                                }
+                            }
                             if small_bean::is_collapsed() {
                                 reveal_window(&window);
                                 let _ = app.emit_to("main", "small-bean-locate", ());
@@ -650,7 +697,7 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            let _ = restore_window_state(app.handle());
+            let clock = restore_window_state(app.handle()).unwrap_or(false);
             let mode_after_restore = CURRENT_PIN_MODE
                 .lock()
                 .ok()
@@ -658,7 +705,11 @@ pub fn run() {
                 .unwrap_or_else(read_pin_mode);
             sync_tray_pin_checks(app.handle(), &mode_after_restore);
             if let Some(window) = app.get_webview_window("main") {
-                reveal_window(&window);
+                if clock {
+                    let _ = window.hide();
+                } else {
+                    reveal_window(&window);
+                }
                 let _ = window.set_shadow(false);
                 apply_window_rounded_clip(&window);
             }
@@ -675,6 +726,8 @@ pub fn run() {
             let app = window.app_handle();
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if let Some(main_window) = app.get_webview_window("main") {
+                    #[cfg(windows)]
+                    taskbar_clock::dismiss(&main_window);
                     app.state::<WindowBoundsSaver>().flush(main_window);
                 }
                 let _ = window.hide();
