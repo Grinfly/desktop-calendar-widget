@@ -1,0 +1,39 @@
+name: Publish signed Windows update
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'Grinfly/desktop-calendar-widget' && vars.CANDO_AUTO_RELEASE == 'true'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup default stable-x86_64-pc-windows-msvc
+      - run: npm ci
+      - run: npm run test:extensions
+      - run: node --test scripts/test-app-update.mjs scripts/test-reminders.mjs
+      - name: Build signed NSIS package
+        run: npm run build:windows
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - run: npm run build:ext:world-invasion
+      - name: Publish signed update and weather plugin
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw 'Expected a stable version tag' }
+          $assets = Get-ChildItem "release-artifacts/$tag" -File | ForEach-Object FullName
+          if ($assets.Count -ne 3) { throw 'Expected installer, signature and latest.json' }
+          $manifest = Get-Content "release-artifacts/$tag/latest.json" -Raw | ConvertFrom-Json
+          if ("v$($manifest.version)" -ne $tag -or !$manifest.platforms.'windows-x86_64'.signature) { throw 'Invalid release manifest' }
+          $assets += (Resolve-Path "dist-extensions/world-invasion.cando-ext").Path
+          gh release create $tag @assets --verify-tag --title "CanDo $tag" --notes-file docs/release-notes.txt

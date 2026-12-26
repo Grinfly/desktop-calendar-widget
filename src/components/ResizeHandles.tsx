@@ -33,6 +33,7 @@ export function ResizeHandles() {
           key={handle.className}
           className={`resize-handle ${handle.className}`}
           onMouseDown={(event) => {
+            if (event.button !== 0) return;
             event.preventDefault();
             event.stopPropagation();
             startResize(handle.direction);

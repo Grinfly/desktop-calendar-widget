@@ -1,3 +1,4 @@
+import { ContrastTextarea } from "./ContrastTextarea";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
 
@@ -188,6 +189,7 @@ export function TaskDetailPanel({
         onChange={(event) => setTitle(event.target.value)}
         onBlur={commitTitle}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
           if (event.key === "Enter") {
             event.currentTarget.blur();
           }
@@ -201,7 +203,7 @@ export function TaskDetailPanel({
         <span className="task-detail-date" id="task-detail-paste-hint">Ctrl+V 粘贴图片</span>
       </div>
       {editingNote || !images.length ? (
-        <textarea
+        <ContrastTextarea
           ref={noteEditor}
           id="task-detail-note-input"
           className="task-detail-textarea"

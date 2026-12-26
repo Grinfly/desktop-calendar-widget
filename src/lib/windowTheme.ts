@@ -72,7 +72,6 @@ export function applyWidgetAppearance(
   let color = appearance?.color ?? null;
   const root = document.documentElement;
   const autoContrast = defaultContrast || appearance?.autoContrast === true;
-  let mixed = false;
   let spatial: Parameters<typeof applySpatialContrast>[0];
   if (autoContrast) {
     const { paint, headerEnd, footerStart } = readWidgetContrastLayout();
@@ -84,30 +83,23 @@ export function applyWidgetAppearance(
       ? readableDefaultColor
       : (background: Rgb) => contrastingTextColor(preferred, background);
     const fallback = backdrop?.map(([, , rgb]) => rgb) ?? (wallpaper ? [wallpaper.wallpaperRgb] : []);
-    if (backdrop) spatial = { samples: backdrop, textColor, card, alpha: a ?? 1, headerEnd, footerStart };
+    if (backdrop && opacity < 100) spatial = { samples: backdrop, textColor, paletteKey: defaultContrast ? "default" : preferred };
     const palette = (top: number, bottom: number) => {
       const samples = backdropForRegion(backdrop ?? [], top, bottom);
-      const result = classifyBackdrop(samples.length > 0 ? samples : fallback, card, a ?? 1);
-      return { color: textColor(result.background), mixed: result.mixed };
+      const result = classifyBackdrop(samples.length > 0 ? samples : fallback, card, backdrop?.length && opacity < 100 ? 0 : a ?? 1);
+      return textColor(result.background);
     };
-    const content = palette(headerEnd, footerStart);
-    color = content.color;
-    mixed = content.mixed;
+    color = palette(headerEnd, footerStart);
     for (const [region, result] of [
       ["header", palette(0, headerEnd)],
       ["footer", palette(footerStart, 1)],
     ] as const) {
-      const edge = textEdgeColor(result.color);
-      root.style.setProperty(`--${region}-contrast-color`, result.color);
+      const edge = textEdgeColor(result);
+      root.style.setProperty(`--${region}-contrast-color`, result);
       root.style.setProperty(`--${region}-contrast-edge`, edge);
-      root.style.setProperty(`--${region}-contrast-shadow`, result.mixed ? `0 0 1px ${edge}` : "none");
-      if (region === "header") {
-        root.style.setProperty("--header-contrast-icon-filter", result.mixed ? `drop-shadow(0 0 1px ${edge})` : "none");
-      }
     }
   }
   root.toggleAttribute("data-auto-contrast", autoContrast);
-  root.toggleAttribute("data-mixed-backdrop", mixed);
   applyTextColor(color);
   const style = root.style;
   const font = FONT_STACKS[appearance?.font ?? "default"];

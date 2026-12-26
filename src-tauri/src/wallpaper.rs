@@ -234,17 +234,27 @@ pub fn sample_wallpaper_theme() -> Option<WallpaperTheme> {
     Some(theme_from_average(r, g, b))
 }
 
+// Reject sparse glyphs and icons before passing coarse brightness values to the UI.
+#[cfg(any(windows, test))]
+fn tile_gray(pixels: &mut [u8]) -> u8 {
+    let middle = pixels.len() / 2;
+    *pixels.select_nth_unstable(middle).1
+}
+
 #[tauri::command]
 pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow) -> Option<Vec<(f64, f64, [u8; 3])>> {
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::{HWND, POINT, RECT};
-        use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+        use windows::Win32::Graphics::Gdi::{
+            BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
+            GetPixel, ReleaseDC, SelectObject, CAPTUREBLT, SRCCOPY,
+        };
         use windows::Win32::UI::WindowsAndMessaging::{
             GetAncestor, GetWindowRect, WindowFromPoint, GA_ROOT,
         };
 
-        if window.label() != "main" || !window.is_visible().ok()? {
+        if window.label() != "main" || !window.is_visible().ok()? || window.is_minimized().ok()? {
             return None;
         }
         let hwnd = HWND(window.hwnd().ok()?.0 as _);
@@ -252,44 +262,64 @@ pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow) -> Option<Vec
         unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
         let width = rect.right - rect.left;
         let height = rect.bottom - rect.top;
-        if width <= 0 || height <= 0 {
+        if width < 80 || height < 120 || width > 4096 || height > 4096 {
             return None;
         }
-
-        // Sample outside the card, preserving both axes and accepting adjacent apps.
-        let across = |y| [1, 3, 5, 7].map(move |eighth| POINT { x: rect.left + width * eighth / 8, y });
-        let sides = (1..16).step_by(2).flat_map(|part| {
-            let y = rect.top + height * part / 16;
-            [POINT { x: rect.left - 5, y }, POINT { x: rect.right + 5, y }]
-        });
-        let points = across(rect.top - 5).into_iter().chain(sides).chain(across(rect.bottom + 5));
-        let dc = unsafe { GetDC(HWND::default()) };
-        if dc.0.is_null() {
-            return None;
-        }
-        let mut samples = Vec::with_capacity(24);
-        for point in points {
-            let x = point.x.clamp(rect.left, rect.right - 1);
-            let y = point.y.clamp(rect.top, rect.bottom - 1);
-            let root = unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) };
-            let mut bounds = RECT::default();
-            if root.0.is_null() || root == hwnd
-                || unsafe { GetWindowRect(root, &mut bounds) }.is_err()
-                || !(bounds.left..bounds.right).contains(&x)
-                || !(bounds.top..bounds.bottom).contains(&y)
-            {
-                continue;
+        let mut samples = Vec::with_capacity(32 * 24);
+        // Copy only the composited widget area once. GetPixel then reads a memory DC,
+        // avoiding a desktop round trip for each sample. Never persist the bitmap.
+        unsafe {
+            let screen = GetDC(HWND::default());
+            if screen.0.is_null() {
+                return None;
             }
-            let pixel = unsafe { GetPixel(dc, point.x, point.y) }.0;
-            if pixel != u32::MAX {
-                samples.push((
-                    f64::from(x - rect.left) / f64::from(width),
-                    f64::from(y - rect.top) / f64::from(height),
-                    [pixel as u8, (pixel >> 8) as u8, (pixel >> 16) as u8],
-                ));
+            let mem = CreateCompatibleDC(screen);
+            let bitmap = CreateCompatibleBitmap(screen, width, height);
+            if !mem.0.is_null() && !bitmap.0.is_null() {
+                let old = SelectObject(mem, bitmap);
+                if !old.0.is_null() {
+                    if BitBlt(mem, 0, 0, width, height, screen, rect.left, rect.top,
+                        SRCCOPY | CAPTUREBLT).is_ok() {
+                        for row in 0..24 {
+                            for col in 0..32 {
+                                let center = POINT {
+                                    x: rect.left + (2 * col + 1) * width / 64,
+                                    y: rect.top + (2 * row + 1) * height / 48,
+                                };
+                                if GetAncestor(WindowFromPoint(center), GA_ROOT) != hwnd {
+                                    continue;
+                                }
+                                let mut values = [0u8; 15];
+                                let mut n = 0;
+                                for j in 0..5 {
+                                    for i in 0..3 {
+                                        let x = (col * 6 + i * 2 + 1) * width / 192;
+                                        let y = (row * 10 + j * 2 + 1) * height / 240;
+                                        let rgb = GetPixel(mem, x, y).0;
+                                        if rgb != u32::MAX {
+                                            let [r,g,b,_] = rgb.to_le_bytes();
+                                            let energy = 0.2126 * f64::from(r).powi(2)
+                                                + 0.7152 * f64::from(g).powi(2)
+                                                + 0.0722 * f64::from(b).powi(2);
+                                            values[n] = energy.sqrt().round() as u8;
+                                            n += 1;
+                                        }
+                                    }
+                                }
+                                if n >= 8 {
+                                    let gray = tile_gray(&mut values[..n]);
+                                    samples.push(((f64::from(col)+0.5)/32., (f64::from(row)+0.5)/24., [gray;3]));
+                                }
+                            }
+                        }
+                    }
+                    SelectObject(mem, old);
+                }
             }
+            if !bitmap.0.is_null() { let _ = DeleteObject(bitmap); }
+            if !mem.0.is_null() { let _ = DeleteDC(mem); }
+            ReleaseDC(HWND::default(),screen);
         }
-        unsafe { ReleaseDC(HWND::default(), dc) };
         (!samples.is_empty()).then_some(samples)
     }
     #[cfg(not(windows))]
@@ -307,6 +337,16 @@ pub fn wallpaper_source_revision() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tile_ignores_text_on_light_and_dark_wallpaper() {
+        let mut light = [170; 25];
+        light[..9].fill(16);
+        assert_eq!(tile_gray(&mut light), 170);
+        let mut dark = [50; 25];
+        dark[..9].fill(244);
+        assert_eq!(tile_gray(&mut dark), 50);
+    }
 
     #[test]
     fn gray_wallpaper_keeps_default_accent() {

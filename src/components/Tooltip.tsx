@@ -4,6 +4,7 @@ import {
   isValidElement,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -19,6 +20,7 @@ interface TooltipProps {
   content: string;
   placement?: TooltipPlacement;
   wrap?: boolean;
+  showOnClick?: boolean;
   children: ReactNode;
 }
 
@@ -30,6 +32,7 @@ export function Tooltip({
   content,
   placement = "bottom",
   wrap = false,
+  showOnClick = false,
   children,
 }: TooltipProps) {
   const [open, setOpen] = useState(false);
@@ -39,9 +42,11 @@ export function Tooltip({
   const tipRef = useRef<HTMLSpanElement>(null);
   const showTimerRef = useRef<number | null>(null);
 
+  const tipId = useId();
   const child = Children.only(children);
   const enhancedChild = isValidElement(child)
-    ? cloneElement(child as ReactElement<{ "aria-label"?: string }>, {
+    ? cloneElement(child as ReactElement<{ "aria-label"?: string; "aria-describedby"?: string }>, {
+        ...(showOnClick && open ? { "aria-describedby": tipId } : {}),
         "aria-label":
           (child.props as { "aria-label"?: string })["aria-label"] ?? content,
       })
@@ -138,13 +143,21 @@ export function Tooltip({
     if (!open) return;
 
     const onReposition = () => updatePosition();
-    window.addEventListener("resize", onReposition);
-    window.addEventListener("scroll", onReposition, true);
-    return () => {
-      window.removeEventListener("resize", onReposition);
-      window.removeEventListener("scroll", onReposition, true);
+    const onScroll = showOnClick ? hide : onReposition;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      hide();
     };
-  }, [open, updatePosition]);
+    if (showOnClick) document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", onReposition);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", onReposition);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open, updatePosition, showOnClick, hide]);
 
   useEffect(() => hide, [hide]);
 
@@ -153,6 +166,10 @@ export function Tooltip({
       <span
         ref={hostRef}
         className="tooltip-host"
+        onClick={showOnClick ? () => {
+          clearShowTimer();
+          setOpen(true);
+        } : undefined}
         onMouseEnter={show}
         onMouseLeave={hide}
         onFocusCapture={show}
@@ -169,6 +186,7 @@ export function Tooltip({
         createPortal(
           <span
             ref={tipRef}
+            id={tipId}
             className={wrap ? "tooltip-popup tooltip-popup-wrap" : "tooltip-popup"}
             role="tooltip"
             style={{

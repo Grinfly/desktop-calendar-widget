@@ -1,4 +1,5 @@
 import type { ExtensionAPI, WidgetAppearance } from "../../src/extensions/types";
+import { colorPicker } from "./colorPicker";
 import { openSettingsMenu } from "../../src/lib/settingsMenu";
 
 const FONTS = {
@@ -52,6 +53,23 @@ export function init(api: ExtensionAPI) {
       };
 
       let openChoice: (() => void) | undefined;
+      const bindMenu = (trigger: HTMLButtonElement, show: () => () => void) => {
+        let closeMenu: (() => void) | undefined;
+        const close = () => {
+          closeMenu?.();
+          closeMenu = undefined;
+          trigger.setAttribute("aria-expanded", "false");
+          if (openChoice === close) openChoice = undefined;
+        };
+        const open = () => {
+          openChoice?.();
+          openChoice = close;
+          trigger.setAttribute("aria-expanded", "true");
+          closeMenu = show();
+        };
+        trigger.addEventListener("click", () => closeMenu ? close() : open());
+        return open;
+      };
       const choice = <K extends "font" | "style">(
         name: K,
         label: string,
@@ -73,19 +91,7 @@ export function init(api: ExtensionAPI) {
         menu.setAttribute("role", "group");
         menu.setAttribute("aria-label", label + "选项");
         trigger.setAttribute("aria-controls", menu.id);
-        let closeMenu: (() => void) | undefined;
-        const close = () => {
-          closeMenu?.();
-          closeMenu = undefined;
-          trigger.setAttribute("aria-expanded", "false");
-          if (openChoice === close) openChoice = undefined;
-        };
-        const open = () => {
-          openChoice?.();
-          openChoice = close;
-          trigger.setAttribute("aria-expanded", "true");
-          closeMenu = openSettingsMenu(trigger, menu);
-        };
+        const open = bindMenu(trigger, () => openSettingsMenu(trigger, menu));
         const buttons = new Map<WidgetAppearance[K], HTMLButtonElement>();
         for (const value of Object.keys(options) as WidgetAppearance[K][]) {
           const button = document.createElement("button");
@@ -99,11 +105,11 @@ export function init(api: ExtensionAPI) {
           buttons.set(value, button);
           menu.append(button);
         }
-        trigger.addEventListener("click", () => closeMenu ? close() : open());
+
         wrapper.addEventListener("keydown", (event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
-          const wasClosed = !closeMenu;
+          const wasClosed = trigger.getAttribute("aria-expanded") !== "true";
           if (wasClosed) open();
           const items = [...buttons.values()];
           const current = items.indexOf(event.target as HTMLButtonElement);
@@ -122,10 +128,8 @@ export function init(api: ExtensionAPI) {
 
       const colorRow = document.createElement("div");
       colorRow.className = "settings-toggle-row";
-      const color = document.createElement("input");
-      color.type = "color";
-      color.id = `${api.extensionId}-color`;
-      color.style.cssText = "width:32px;height:24px;border:1px solid var(--border);border-radius:5px;padding:2px;background:transparent;cursor:pointer";
+      const color = colorPicker(`${api.extensionId}-color`, value => update({ color: value }));
+      bindMenu(color.trigger, color.open);
       const auto = document.createElement("button");
       auto.type = "button";
       auto.className = "settings-action-button";
@@ -133,7 +137,7 @@ export function init(api: ExtensionAPI) {
       const automatic = document.createElement("span");
       automatic.className = "settings-hint";
       automatic.textContent = "自动";
-      colorRow.append(color, auto, automatic);
+      colorRow.append(color.wrapper, auto, automatic);
 
       const font = choice("font", "字体", FONTS);
       const style = choice("style", "字形", STYLES);
@@ -145,7 +149,7 @@ export function init(api: ExtensionAPI) {
         pair.append(labelFor(label, control.trigger), control.wrapper);
         typographyRow.append(pair);
       }
-      rows.append(labelFor("文字颜色", color), colorRow, typographyRow);
+      rows.append(labelFor("文字颜色", color.trigger), colorRow, typographyRow);
 
       const contrast = document.createElement("input");
       contrast.type = "checkbox";
@@ -156,11 +160,11 @@ export function init(api: ExtensionAPI) {
       const hint = document.createElement("p");
       hint.className = "settings-hint";
       hint.style.gridColumn = "1 / -1";
-      hint.textContent = "根据背景和透明度调亮或调暗文字。";
+      hint.textContent = "根据背景明暗自动调整文字颜色，跨深浅区域时平滑过渡。";
       rows.append(contrastLabel, hint);
 
       const render = () => {
-        color.value = appearance.color ?? "#1c1a17";
+        color.render(appearance.color);
         auto.hidden = appearance.color === null;
         automatic.hidden = appearance.color !== null;
         font.render();
@@ -174,7 +178,7 @@ export function init(api: ExtensionAPI) {
         render();
       };
 
-      color.addEventListener("input", () => update({ color: color.value }));
+
       auto.addEventListener("click", () => update({ color: null }));
       contrast.addEventListener("change", () => update({ autoContrast: contrast.checked }));
       const closeOutside = (event: PointerEvent) => {

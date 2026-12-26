@@ -12,6 +12,7 @@ import { Tooltip } from "./Tooltip";
 interface TitleBarProps {
   month: Date;
   pinMode: PinMode;
+  clockPopup?: boolean;
   onPinToggle: () => void;
   onOpenSettings: () => void;
   settingsOpen?: boolean;
@@ -33,6 +34,7 @@ interface TitleBarProps {
 export function TitleBar({
   month,
   pinMode,
+  clockPopup,
   onPinToggle,
   onOpenSettings,
   settingsOpen = false,
@@ -164,13 +166,13 @@ export function TitleBar({
             onOpen={onOpenLongTermTasks}
           />
         ) : null}
-        {showMonthNav && onGoToTodayMonth && !longTermTasksOpen ? (
+        {onGoToTodayMonth ? (
           <TodayMonthButton
-            active={isTodayMonth}
+            active={showMonthNav && !showBack && isTodayMonth}
             onGoToTodayMonth={onGoToTodayMonth}
           />
         ) : null}
-        <PinButton mode={pinMode} onToggle={onPinToggle} />
+        <PinButton clockPopup={clockPopup} mode={pinMode} onToggle={onPinToggle} />
         {onCollapseToBean && (
           <Tooltip content="收起成小蚕豆">
             <button type="button" className="nav-button" onClick={onCollapseToBean}>

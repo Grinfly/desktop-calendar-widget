@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { BackdropSample } from "../lib/textContrast";
+import { stableBackdrop, type BackdropSample } from "../lib/textContrast";
 import { sampleDesktopBackdrop } from "../lib/windowTheme";
 
 export function useDesktopBackdrop(enabled: boolean) {
@@ -10,30 +10,45 @@ export function useDesktopBackdrop(enabled: boolean) {
       setBackdrop(null);
       return;
     }
-
+    const stabilize = stableBackdrop();
     let cancelled = false;
     let pending = false;
+    let frame = 0;
+    let retry = 0;
     const sample = async () => {
-      if (pending || document.visibilityState !== "visible") return;
+      if (pending || cancelled || document.visibilityState !== "visible") return;
       pending = true;
-      const next = await sampleDesktopBackdrop();
-      pending = false;
-      if (!cancelled) {
-        setBackdrop((previous) => next && previous && next.length === previous.length
-          && next.every(([x, y, rgb], i) => x === previous[i][0] && y === previous[i][1]
-            && rgb.every((value, channel) => value === previous[i][2][channel]))
-          ? previous
-          : next);
+      try {
+        const next = await sampleDesktopBackdrop();
+        if (!cancelled && next?.length) setBackdrop(stabilize(next));
+      } finally {
+        pending = false;
       }
     };
 
-    void sample();
-    const interval = window.setInterval(sample, 250);
-    document.addEventListener("visibilitychange", sample);
+    // WebView2 may keep reporting "visible" between tray popups. Refresh on
+    // focus as well, after the native window has reached its final position.
+    const refresh = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(retry);
+      frame = requestAnimationFrame(() => void sample());
+      retry = window.setTimeout(sample, 100);
+    };
+    refresh();
+    const interval = window.setInterval(sample, 550);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("resize", refresh);
+    window.addEventListener("cando-clock-open", refresh);
     return () => {
       cancelled = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(retry);
       window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", sample);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("resize", refresh);
+      window.removeEventListener("cando-clock-open", refresh);
     };
   }, [enabled]);
 

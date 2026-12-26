@@ -1,5 +1,23 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Noto+Serif+SC:wght@500;600&display=swap");
 
+.storage-warning {
+  position: fixed;
+  z-index: 10000;
+  inset: 8px 8px auto;
+  background: #fff5ea;
+  color: #482915;
+  border-radius: 10px;
+  padding: 12px;
+  font: 13px/1.5 system-ui, sans-serif;
+}
+.storage-warning button {
+  background: #873911;
+  color: white;
+  padding: 4px 8px;
+  margin: 4px;
+  border-radius: 5px;
+}
+
 :root {
   --bg-rgb: 247, 243, 236;
   --bg-alpha: 1;
@@ -30,33 +48,37 @@
   --field-bg: color-mix(in srgb, var(--surface) calc(var(--bg-alpha) * 100%), transparent);
 }
 
-:root:not([data-auto-contrast]):is([data-low-opacity], [data-custom-text]) .widget-card {
-  text-shadow: 0 0 2px var(--text-edge),
-    0 0.7px var(--text-edge), 0 -0.7px var(--text-edge),
-    0.7px 0 var(--text-edge), -0.7px 0 var(--text-edge);
-}
-
-:root[data-low-opacity]:not([data-custom-text]):not([data-auto-contrast]) .widget-card {
-  --default-text-edge: rgba(255, 255, 255, 0.45);
-  text-shadow: 0 0.4px 0 var(--default-text-edge),
-    0 -0.4px 0 var(--default-text-edge),
-    0.4px 0 0 var(--default-text-edge), -0.4px 0 0 var(--default-text-edge);
-}
-
-:root[data-mixed-backdrop] .widget-card {
-  text-shadow: 0 0 1px var(--text-edge);
+/* Clip one smoothly scaled foreground map to the glyphs. Keep a solid
+   fallback for missing tiles or high-contrast system themes. */
+@media (forced-colors: none) {
+  :root[data-auto-contrast] .widget-card [data-blended-ink] {
+    background-image: var(--ink-map), linear-gradient(var(--spatial-color), var(--spatial-color));
+    background-size: var(--ink-size), 100% 100%;
+    background-position: var(--ink-origin), center;
+    background-origin: border-box;
+    background-clip: text;
+    background-repeat: no-repeat;
+    -webkit-text-fill-color: transparent;
+  }
+  [data-blended-ink] > * { -webkit-text-fill-color: currentColor; }
+  :root[data-auto-contrast] .widget-card input[data-blended-ink] {
+    caret-color: #c45528;
+  }
+  :root[data-auto-contrast] .widget-card input[data-blended-ink]::selection {
+    background-color: #21589e;
+    color: white;
+    -webkit-text-fill-color: white;
+  }
 }
 
 :root[data-auto-contrast] .title-bar {
   --regional-text: var(--header-contrast-color);
   --text-edge: var(--header-contrast-edge);
-  text-shadow: var(--header-contrast-shadow);
 }
 
 :root[data-auto-contrast] :is(.task-footer, .extension-slot-dashboard) {
   --regional-text: var(--footer-contrast-color);
   --text-edge: var(--footer-contrast-edge);
-  text-shadow: var(--footer-contrast-shadow);
 }
 
 :root[data-auto-contrast] :is(.title-bar, .task-footer, .extension-slot-dashboard) {
@@ -78,7 +100,12 @@
   --surface: color-mix(in srgb, var(--text-edge) 90%, rgb(var(--bg-rgb)));
   --field-bg: color-mix(in srgb, var(--surface) calc(var(--bg-alpha) * 100%), transparent);
   color: var(--spatial-color);
-  text-shadow: var(--spatial-shadow);
+}
+
+:root[data-auto-contrast][data-low-opacity] .settings-hint {
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: var(--custom-weight, 500);
 }
 
 * {
@@ -228,15 +255,15 @@ button {
 
 .resize-n,
 .resize-s {
-  left: 10px;
-  right: 96px;
-  height: 6px;
+  left: 12px;
+  right: 12px;
+  height: 8px;
 }
 
 .resize-e,
 .resize-w {
-  top: 46px;
-  bottom: 10px;
+  top: 12px;
+  bottom: 12px;
   width: 8px;
 }
 
@@ -264,12 +291,12 @@ button {
 .resize-nw,
 .resize-se,
 .resize-sw {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 
 .resize-ne {
-  top: 46px;
+  top: 0;
   right: 0;
   cursor: ne-resize;
 }
@@ -349,7 +376,7 @@ button {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
   cursor: default;
 }
 
@@ -364,6 +391,8 @@ button {
 }
 
 .title-bar-drag-area {
+  /* Keep the native caption hit area clear of every resize handle. */
+  -webkit-app-region: drag;
   flex: 1;
   min-width: 12px;
   align-self: stretch;
@@ -611,24 +640,16 @@ button {
   color: var(--accent-text);
 }
 
+.pin-button.floating[aria-pressed="true"] {
+  background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .pin-button.floating .pin-icon {
   transform: rotate(40deg);
 }
 
 .pin-button.desktop {
   color: var(--muted);
-}
-
-:root:not([data-auto-contrast]):is([data-low-opacity], [data-custom-text]) .pin-icon {
-  filter: drop-shadow(0 0 1px var(--text-edge));
-}
-
-:root[data-low-opacity]:not([data-custom-text]):not([data-auto-contrast]) .pin-icon {
-  filter: none;
-}
-
-:root[data-auto-contrast] .pin-icon {
-  filter: var(--spatial-icon-filter, var(--header-contrast-icon-filter, none));
 }
 
 .settings-button.active,
@@ -703,6 +724,7 @@ button {
 }
 
 .day-cell {
+  container: calendar-day / size;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -769,41 +791,52 @@ button {
   display: none;
 }
 
-.day-badge-rest .day-badge-dot {
-  background: #e25c4a;
+.day-badge-rest { --badge-color: #bf4236; }
+.day-badge-work { --badge-color: #3965a8; }
+
+.day-badge-dot,
+.day-badge-label {
+  background: var(--badge-color);
 }
 
-.day-badge-work .day-badge-dot {
-  background: #5b7db8;
+/* Keep clear of the date even in wide, shallow windows. */
+@container calendar-day (max-width: 37px) {
+  .day-badge { top: 2px; right: 2px; }
+  .day-badge-dot { width: 4px; height: 4px; }
 }
 
-@container widget (min-width: 360px) {
-  .day-badge {
-    top: 2px;
-    right: 2px;
-  }
-
-  .day-badge-dot {
-    display: none;
-  }
+@container calendar-day (min-width: 61px) or ((min-width: 37px) and (min-height: 61px)) {
+  .day-badge-dot { display: none; }
 
   .day-badge-label {
-    display: block;
-    font-size: 7px;
-    font-weight: var(--custom-weight, 600);
-    line-height: 1;
-    padding: 1px 2px;
-    border-radius: 3px;
-    color: #fff;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    font: 500 10px/1 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    letter-spacing: normal;
+    color: white;
     text-shadow: none;
   }
+}
 
-  .day-badge-rest .day-badge-label {
-    background: #e25c4a;
+@container calendar-day (min-width: 71px) and (min-height: 42px) {
+  .day-badge { top: 4px; right: 4px; }
+  .day-badge-label {
+    width: 17px;
+    height: 17px;
+    font-size: 11px;
+    border-radius: 5px;
   }
+}
 
-  .day-badge-work .day-badge-label {
-    background: #5b7db8;
+@container calendar-day (min-width: 80px) and (min-height: 66px) {
+  .day-badge { top: 5px; right: 5px; }
+  .day-badge-label {
+    width: 19px;
+    height: 19px;
+    font-size: 12px;
   }
 }
 
@@ -852,10 +885,6 @@ button {
 
 .day-cell.out-month[data-spatial-contrast] .day-cell-main {
   opacity: 0.68;
-}
-
-.day-cell.out-month .day-badge {
-  opacity: 0.9;
 }
 
 .day-cell.today::before {
@@ -1238,6 +1267,20 @@ button {
   color: var(--text);
   cursor: pointer;
   -webkit-app-region: no-drag;
+}
+
+.settings-clock-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.settings-clock-row .settings-ext-info {
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  font-size: 10px;
+  background: radial-gradient(circle, color-mix(in srgb, currentColor 13%, transparent) 6.5px, transparent 7px);
 }
 
 .settings-toggle-row {
@@ -1639,6 +1682,46 @@ button {
 .month-summary-stat-label {
   font-size: 11px;
   color: var(--muted);
+}
+
+.multiline-editor {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 80px;
+  min-width: 0;
+}
+.multiline-editor > textarea, .editor-viewport > .editor-ink {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 8;
+}
+.editor-viewport {
+  position: absolute;
+  inset: 1px auto auto 1px;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  visibility: hidden;
+}
+.editor-viewport > .editor-ink {
+  min-height: 100%;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background-color: transparent;
+}
+@media (forced-colors: none) {
+  :root[data-auto-contrast] .editor-viewport > .editor-ink[data-blended-ink] {
+    visibility: visible;
+  }
+  :root[data-auto-contrast] .multiline-editor:has(.editor-ink[data-blended-ink]) > textarea {
+    -webkit-text-fill-color: transparent;
+    caret-color: #c45528;
+  }
+  :root[data-auto-contrast] .multiline-editor:has(.editor-ink[data-blended-ink]) > textarea::selection {
+    background-color: rgb(68 129 224 / 38%);
+  }
 }
 
 .month-summary-textarea {

@@ -168,7 +168,11 @@ function CityPicker() {
     }
   });
 
+  const locateRevision = useRef(0);
+  useEffect(() => () => { locateRevision.current++; }, []);
   const handleSelect = (cityName: string, lat: number, lon: number) => {
+    locateRevision.current++;
+    setLocating(false);
     setCurrentCity(cityName);
     setIsOpen(false);
     setSearch("");
@@ -182,6 +186,7 @@ function CityPicker() {
 
   // 自动定位到当前区/县
   const handleAutoLocate = async () => {
+    const revision = ++locateRevision.current;
     setLocating(true);
     setLocateStatus("正在识别高精度位置...");
     try {
@@ -219,35 +224,35 @@ function CityPicker() {
       const districtName =
         data.locality ||
         data.city ||
-        data.principalSubdivision ||
-        "天津";
-      const targetLat = data.latitude || lat || 39.1424;
-      const targetLon = data.longitude || lon || 117.1727;
+        data.principalSubdivision;
+      const targetLat = data.latitude ?? lat;
+      const targetLon = data.longitude ?? lon;
+      if (!districtName || !Number.isFinite(targetLat) || !Number.isFinite(targetLon)) throw new Error("定位不完整");
 
-      handleSelect(districtName, targetLat, targetLon);
+      if (revision === locateRevision.current) handleSelect(districtName, targetLat, targetLon);
     } catch (e) {
       console.warn("[CityPicker] Auto locate error:", e);
-      setLocateStatus("定位失败，可手动搜索区县");
+      if (revision === locateRevision.current) setLocateStatus("定位失败，可手动搜索区县");
     } finally {
-      setLocating(false);
+      if (revision === locateRevision.current) setLocating(false);
     }
   };
 
   // 在线搜索全国任意县/区
   useEffect(() => {
     const query = search.trim();
-    if (!query || query.length < 2) {
-      setRemoteResults([]);
-      return;
-    }
+    setIsSearchingRemote(false);
+    setRemoteResults([]);
+    if (query.length < 2) return;
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setIsSearchingRemote(true);
       try {
         const res = await fetch(
           `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
             query
-          )}&countrycodes=cn&format=json&addressdetails=1&accept-language=zh-Hans`
+          )}&countrycodes=cn&format=json&addressdetails=1&accept-language=zh-Hans`, { signal: controller.signal }
         );
         if (res.ok) {
           const data = await res.json();
@@ -267,17 +272,17 @@ function CityPicker() {
                 lon: parseFloat(item.lon),
               };
             });
-            setRemoteResults(list);
+            if (!controller.signal.aborted) setRemoteResults(list);
           }
         }
       } catch {
         // 网络异常不影响本地匹配
       } finally {
-        setIsSearchingRemote(false);
+        if (!controller.signal.aborted) setIsSearchingRemote(false);
       }
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [search]);
 
   const allUniqueCities = useMemo(() => {
@@ -525,6 +530,7 @@ function CityPicker() {
 }
 
 interface SettingsPanelProps {
+  updateSection?: React.ReactNode;
   clock?: { enabled: boolean; busy: boolean; error: string | null; setEnabled: (enabled: boolean) => Promise<void> };
   smallBean?: { enabled: boolean; busy: boolean; error: string | null; setEnabled: (value: boolean) => Promise<boolean> };
   taskData: Pick<AppData, "tasks" | "longTermTasks">;
@@ -543,6 +549,7 @@ interface SettingsPanelProps {
 export function SettingsPanel({
   smallBean,
   clock,
+  updateSection,
   taskData,
   onImportTaskBackup,
   backgroundOpacity,
@@ -574,7 +581,9 @@ export function SettingsPanel({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
+      // The help tooltip handles Escape on document before the editor closes.
+      if (document.querySelector(".settings-clock-row button[aria-describedby]")) return;
       if (pendingUninstall) {
         event.stopImmediatePropagation();
         setPendingUninstall(null);
@@ -625,12 +634,16 @@ export function SettingsPanel({
 
       {clock && (
         <div className="settings-section">
-          <label className="settings-toggle">
-            <input type="checkbox" checked={clock.enabled} disabled={clock.busy}
-              onChange={(event) => void clock.setEnabled(event.target.checked)} />
-            替换系统时间日期面板
-          </label>
-          <p className="settings-hint">点击主屏任务栏时间打开今天的待办，再次点击或点击外部收起。开启时隐藏桌面小蚕豆，关闭后恢复原设置。</p>
+          <div className="settings-clock-row">
+            <label className="settings-toggle">
+              <input type="checkbox" checked={clock.enabled} disabled={clock.busy}
+                onChange={(event) => void clock.setEnabled(event.target.checked)} />
+              替换系统时间日期面板
+            </label>
+            <Tooltip wrap showOnClick content="开启后当前窗口会隐藏。点击主屏或副屏的任务栏时间查看今日待办，再点一次收起。钉住后，点击外部不会收起。若无法识别时钟，系统面板会保留，你仍可从托盘打开蚕豆。">
+              <button type="button" className="settings-ext-info" aria-label="查看替换系统时间日期面板的说明">?</button>
+            </Tooltip>
+          </div>
           {clock.error && <p className="settings-error" role="status">{clock.error}</p>}
         </div>
       )}
@@ -814,7 +827,7 @@ export function SettingsPanel({
         {error ? <p className="settings-error">{error}</p> : null}
       </div>
 
-      <p className="settings-version">蚕豆 v{APP_VERSION}</p>
+      {updateSection || <p className="settings-version">蚕豆 v{APP_VERSION}</p>}
 
       {pendingUninstall ? (
         <ConfirmDialog

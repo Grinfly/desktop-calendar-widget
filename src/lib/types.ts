@@ -16,6 +16,7 @@ export interface TaskProgress {
 
 export interface LongTermTask extends Task {
   archived?: boolean;
+  reminder?: import("./reminders").Reminder;
 }
 
 export interface Position {

@@ -1,0 +1,24 @@
+.app-update {
+  box-sizing: border-box;
+  width: min(310px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 16px;
+  border: 1px solid #e5dfd4;
+  border-radius: 13px;
+  background: #faf7f1;
+  color: #28241e;
+  font-size: 12px;
+  box-shadow: 0 6px 24px #20191024;
+  overflow-wrap: anywhere;
+  -webkit-app-region: no-drag;
+}
+.app-update::backdrop { background: #1c1a175c; border-radius: var(--radius); }
+.app-update h2 { margin: 0; font: 600 16px var(--font-display); }
+.update-versions { margin-top: 4px; color: #a3452c; font-variant-numeric: tabular-nums; }
+.update-notes { white-space: pre-wrap; max-height: 30vh; overflow: auto; line-height: 1.55; }
+.update-caption { font-size: 11px; color: #665e54; }
+.app-update progress { width: 100%; display: block; margin-bottom: 6px; accent-color: #c45c3e; }
+.app-update .settings-error { margin-bottom: 10px; color: #9a321e; }
+.app-update .confirm-btn.cancel { color: #443b32; }
+.app-update .confirm-btn.danger { background: #ad482d; color: white; }

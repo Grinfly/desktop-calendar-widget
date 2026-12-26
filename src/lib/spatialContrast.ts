@@ -1,98 +1,99 @@
-import {
-  backdropForRegion, classifyBackdrop, classifyBackdropRows, classifyBackdropSides, textEdgeColor,
-  type BackdropSample, type Rgb,
-} from "./textContrast";
+import { INK_WIDTH, INK_HEIGHT, inkMap, localTextStyle, textEdgeColor, type BackdropSample, type Rgb } from "./textContrast";
 
 interface SpatialContrast {
+  paletteKey: string;
   samples: readonly BackdropSample[];
   textColor: (background: Rgb) => string;
-  card: Rgb;
-  alpha: number;
-  headerEnd: number;
-  footerStart: number;
 }
 
-const PROPERTIES = ["--spatial-color", "--spatial-edge", "--spatial-shadow", "--spatial-icon-filter"] as const;
+const PROPERTIES = ["--spatial-color", "--spatial-edge", "--ink-origin"] as const;
 const CONTROLS = "button, input, select, textarea, .settings-select-wrap";
-const SOLID_CONTROLS = "[data-contrast-surface], .task-add-button, .confirm-btn.danger, .picker-month-cell.active, .day-badge-label";
+const SOLID_CONTROLS = "dialog, [data-contrast-surface], .task-add-button, .confirm-btn.danger, .picker-month-cell.active, .day-badge-label";
 
 function textBounds(element: HTMLElement, range: Range) {
-  const text = Array.from(element.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-  if (!text.length) return element.matches(CONTROLS) ? element.getBoundingClientRect() : null;
-  range.setStartBefore(text[0]);
-  range.setEndAfter(text[text.length - 1]);
+  if (element.matches(".editor-ink")) return element.parentElement!.getBoundingClientRect();
+  if (element.matches("textarea")) return element.getBoundingClientRect();
+  const nodes = Array.from(element.childNodes).filter(node =>
+    node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+  if (!nodes.length) return element.matches(CONTROLS) ? element.getBoundingClientRect() : null;
+  range.setStartBefore(nodes[0]);
+  range.setEndAfter(nodes[nodes.length - 1]);
   return range.getBoundingClientRect();
+}
+
+const masks = new WeakMap<readonly BackdropSample[], { paletteKey: string; mask: string }>();
+function foregroundMask({ samples, textColor, paletteKey }: SpatialContrast) {
+  const cached = masks.get(samples);
+  if (cached?.paletteKey === paletteKey) return cached.mask;
+  const canvas = document.createElement("canvas");
+  canvas.width = INK_WIDTH;
+  canvas.height = INK_HEIGHT;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.putImageData(new ImageData(inkMap(samples, textColor), INK_WIDTH, INK_HEIGHT), 0, 0);
+  const mask = "url(" + canvas.toDataURL() + ")";
+  masks.set(samples, { paletteKey, mask });
+  return mask;
 }
 
 export function applySpatialContrast(contrast?: SpatialContrast) {
   const widget = document.querySelector(".widget-card");
   if (!widget) return;
   const previous = new Set(widget.querySelectorAll<HTMLElement>("[data-spatial-contrast]"));
-
-  if (contrast && contrast.alpha < 1 && contrast.samples.length > 0) {
-    const { textColor, samples, card, alpha, headerEnd, footerStart } = contrast;
-    const leftSamples = samples.filter(([x]) => x < 0.5);
-    const rightSamples = samples.filter(([x]) => x >= 0.5);
-    const bands = [[0, headerEnd], [headerEnd, footerStart], [footerStart, 1]].map(([top, bottom]) => {
-      const sides = classifyBackdropSides(samples, top, bottom, card, alpha);
-      const leftRows = classifyBackdropRows(leftSamples, top, bottom, card, alpha);
-      const rightRows = classifyBackdropRows(rightSamples, top, bottom, card, alpha);
-      if (!sides && !leftRows.length && !rightRows.length) return { top, bottom, palette: null };
-
-      const column = (rows: typeof leftRows, samplesForSide: readonly BackdropSample[], sideBackground?: Rgb) => {
-        const local = backdropForRegion(samplesForSide, top, bottom);
-        const fallback = sideBackground ?? classifyBackdrop(
-          local.length > 0 ? local : backdropForRegion(samples, top, bottom), card, alpha,
-        ).background;
-        return (rows.length ? rows : [{ top, bottom, background: fallback }]).map((row) => ({
-          ...row, color: textColor(row.background),
-        }));
-      };
-      return { top, bottom, palette: {
-        left: column(leftRows, leftSamples, sides?.left),
-        right: column(rightRows, rightSamples, sides?.right),
-      } };
-    });
-    if (bands.some((band) => band.palette)) {
-      const rect = widget.getBoundingClientRect();
-      const divider = rect.left + rect.width / 2;
-      const range = document.createRange();
-      const planned: { element: HTMLElement; color: string; crossing: boolean }[] = [];
-      for (const element of widget.querySelectorAll<HTMLElement>(
-        `${CONTROLS}, label, span, p, small, strong, div, li, h2, h3`,
-      )) {
-        if (element.closest(SOLID_CONTROLS)) continue;
-        const bounds = textBounds(element, range);
-        if (!bounds || bounds.width === 0 || bounds.height === 0) continue;
-        const y = (bounds.top + bounds.height / 2 - rect.top) / rect.height;
-        const palette = bands.find((band) => y >= band.top && y < band.bottom)?.palette;
-        if (!palette) continue;
-        const left = palette.left.find((row) => y >= row.top && y < row.bottom);
-        const right = palette.right.find((row) => y >= row.top && y < row.bottom);
-        const onLeft = bounds.left + bounds.width / 2 < divider;
-        const row = onLeft ? left : right;
-        if (!row) continue;
-        const crossesSide = left?.color !== right?.color && bounds.left < divider && bounds.right > divider;
-        const top = (bounds.top - rect.top) / rect.height;
-        const bottom = (bounds.bottom - rect.top) / rect.height;
-        const crossesRow = (onLeft ? palette.left : palette.right).some((neighbor) =>
-          neighbor.color !== row.color && neighbor.top < bottom && neighbor.bottom > top,
-        );
-        planned.push({ element, color: row.color, crossing: crossesSide || crossesRow });
+  let mask: string | null = null;
+  if (contrast?.samples.length) {
+    const { samples, textColor } = contrast;
+    const rect = widget.getBoundingClientRect();
+    const range = document.createRange();
+    const planned: { element: HTMLElement; color: string; origin: string }[] = [];
+    for (const element of widget.querySelectorAll<HTMLElement>(
+      `${CONTROLS}, label, span, p, small, strong, div, li, h2, h3`,
+    )) {
+      if (element.closest(SOLID_CONTROLS)) continue;
+      const b = textBounds(element, range);
+      if (!b || !b.width || !b.height || !rect.width || !rect.height) continue;
+      const style = localTextStyle(samples, {
+        left: (b.left - rect.left) / rect.width, right: (b.right - rect.left) / rect.width,
+        top: (b.top - rect.top) / rect.height, bottom: (b.bottom - rect.top) / rect.height,
+      }, textColor);
+      if (!style) continue;
+      let origin = "";
+      // Native single-line text fields clip the map to their visible glyphs.
+      // Textareas use a separate scrolling layer in WebView2 and cannot do this.
+      const canBlend = element.matches("input.task-add-input, input.task-edit-input, input.task-detail-input") ||
+        !element.matches("input, textarea, select");
+      if (style.crossing && canBlend &&
+          !element.querySelector("svg, img, button, [contenteditable]")) {
+        const box = element.getBoundingClientRect();
+        mask ??= foregroundMask(contrast);
+        if (mask) origin = (rect.left - box.left) + "px " + (rect.top - box.top) + "px";
       }
-      for (const { element, color, crossing } of planned) {
-        const edge = textEdgeColor(color);
-        element.setAttribute("data-spatial-contrast", "");
-        element.style.setProperty("--spatial-color", color);
-        element.style.setProperty("--spatial-edge", edge);
-        element.style.setProperty("--spatial-shadow", crossing ? `0 0 1px ${edge}` : "none");
-        element.style.setProperty("--spatial-icon-filter", crossing ? `drop-shadow(0 0 1px ${edge})` : "none");
-        previous.delete(element);
-      }
+      planned.push({ element, color: style.color, origin });
+    }
+    // Read all rectangles first so writing the palette does not force reflow per word.
+    if (mask && widget instanceof HTMLElement) {
+      widget.style.setProperty("--ink-map", mask);
+      widget.style.setProperty("--ink-size", rect.width + "px " + rect.height + "px");
+    }
+    for (const { element, color, origin } of planned) {
+      previous.delete(element);
+      const key = color + origin;
+      if (element.dataset.spatialContrast === key) continue;
+      const edge = textEdgeColor(color);
+      element.dataset.spatialContrast = key;
+      element.style.setProperty("--spatial-color", color);
+      element.style.setProperty("--spatial-edge", edge);
+      element.toggleAttribute("data-blended-ink", !!origin);
+      if (origin) element.style.setProperty("--ink-origin", origin);
+      else element.style.removeProperty("--ink-origin");
     }
   }
-
+  if (!mask && widget instanceof HTMLElement) {
+    widget.style.removeProperty("--ink-map");
+    widget.style.removeProperty("--ink-size");
+  }
   for (const element of previous) {
+    element.removeAttribute("data-blended-ink");
     element.removeAttribute("data-spatial-contrast");
     for (const property of PROPERTIES) element.style.removeProperty(property);
   }

@@ -1,3 +1,5 @@
+import { toDateKey } from "../lib/dates";
+import { useTaskDraft } from "../hooks/useTaskDraft";
 import { useEffect, useRef, useState } from "react";
 
 import type { Task, TaskDetailUpdate } from "../lib/types";
@@ -39,10 +41,11 @@ export function TaskList({
   canCopyYesterday,
   onCopyFromDate,
 }: TaskListProps) {
-  const [input, setInput] = useState("");
+  const [input, setInput] = useTaskDraft(dateKey);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const today = dateKey === toDateKey(new Date());
   const pendingTask = tasks.find((task) => task.id === pendingDeleteId);
   const detailTask = tasks.find((task) => task.id === detailTaskId);
 
@@ -89,7 +92,7 @@ export function TaskList({
     <section className="task-list-view">
       <ul className="task-list">
         {tasks.length === 0 ? (
-          <li className="task-empty">今天还没有待办，添加一条吧</li>
+          <li className="task-empty">{today ? "今天" : "当天"}还没有待办，添加一条吧</li>
         ) : (
           tasks.map((task) => (
             <TaskItem
@@ -121,7 +124,7 @@ export function TaskList({
               onClick={onCopyYesterday}
               disabled={!canCopyYesterday}
             >
-              复制昨天
+              {today ? "复制昨天" : "复制前一天"}
             </button>
           </Tooltip>
           <Tooltip content="从其他日期复制待办" placement="top">
@@ -136,12 +139,14 @@ export function TaskList({
         </div>
         <div className="task-add-row">
           <input
+            key={dateKey}
             ref={inputRef}
             className="task-add-input"
             value={input}
             placeholder="添加待办..."
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               if (event.key === "Enter") submit();
             }}
           />

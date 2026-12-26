@@ -3,12 +3,15 @@ import type { PinMode } from "../lib/types";
 
 interface PinButtonProps {
   mode: PinMode;
+  clockPopup?: boolean;
   onToggle: () => void;
 }
 
-export function PinButton({ mode, onToggle }: PinButtonProps) {
+export function PinButton({ mode, onToggle, clockPopup }: PinButtonProps) {
   const pinned = mode === "floating";
-  const label = pinned ? "取消置顶" : "置顶悬浮";
+  const label = clockPopup
+    ? (pinned ? "取消钉住弹窗" : "钉住弹窗")
+    : (pinned ? "取消置顶" : "置顶悬浮");
 
   return (
     <Tooltip content={label}>
@@ -21,6 +24,7 @@ export function PinButton({ mode, onToggle }: PinButtonProps) {
           event.stopPropagation();
           onToggle();
         }}
+        aria-label={label}
         aria-pressed={pinned}
       >
         <svg

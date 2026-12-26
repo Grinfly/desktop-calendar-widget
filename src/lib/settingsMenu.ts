@@ -1,5 +1,5 @@
 export function openSettingsMenu(trigger: HTMLElement, menu: HTMLElement) {
-  const panel = trigger.closest(".settings-panel");
+  const panel = trigger.closest(".settings-panel, .alarm-editor");
   if (!panel) return () => {};
   const gap = 5;
   const inset = 4;

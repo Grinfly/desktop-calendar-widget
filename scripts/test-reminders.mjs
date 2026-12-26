@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+const bundle = await build({
+  stdin: { contents: 'export * from "./src/lib/reminders";export * from "./src/lib/taskBackup";',
+    resolveDir: fileURLToPath(new URL("../", import.meta.url)) },
+  format:"esm", bundle:true, platform:"node", write:false,
+});
+const {nextTime,resolveAlarm,parseTaskBackup} = await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
+const monday = new Date(2026,11,28,9,0).getTime();
+const reminder = {enabled:true, at:monday, minute:540, days:[1,3], snooze:10, level:"strong", sound:"soft", fullscreen:false};
+const task = {id:"t",title:"喝水",note:"",done:false,reminder};
+test("每周重复跳过已到时间，跨年按本地时间计算",()=>{
+  assert.equal(nextTime([1],540,monday),new Date(2027,0,4,9).getTime());
+  assert.equal(nextTime([1],540,monday-1),monday);
+});
+test("推迟后不改变原定时刻，完成本次保留下次提醒",()=>{
+  const later = resolveAlarm(task,monday,"later",monday);
+  assert.equal(later.reminder.at,monday+600000);
+  const done = resolveAlarm(later,later.reminder.at,"done",later.reminder.at);
+  assert.equal(done.done,false);
+  assert.equal(done.reminder.at,new Date(2026,11,30,9).getTime());
+  assert.equal(resolveAlarm(done,monday,"skip",monday),done);
+});
+test("单次完成、跳过和已归档任务互不混淆",()=>{
+  const once = {...task,reminder:{...reminder,days:[]}};
+  assert.equal(resolveAlarm(once,monday,"done",monday).done,true);
+  assert.equal(resolveAlarm(once,monday,"skip",monday).done,false);
+  assert.equal(resolveAlarm(once,monday,"skip",monday).reminder,undefined);
+  const archived = {...task,archived:true};
+  assert.equal(resolveAlarm(archived,monday,"done",monday),archived);
+});
+test("备份往返保留提醒，拒绝无效星期和时间",()=>{
+  const backup = r => JSON.stringify({version:1,tasks:{},longTermTasks:[{...task,reminder:r}]});
+  assert.deepEqual(parseTaskBackup(backup(reminder)).longTermTasks[0].reminder,reminder);
+  assert.throws(()=>parseTaskBackup(backup({...reminder,days:[8]})));
+  assert.throws(()=>parseTaskBackup(backup({...reminder,at:-1})));
+});

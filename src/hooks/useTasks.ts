@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { alarmJob, validReminder, resolveAlarm, type Reminder } from "../lib/reminders";
 import { applyTaskCommand } from "../extensions/taskApi";
 import type { TaskCommand } from "../extensions/types";
 import { v4 as uuidv4 } from "uuid";
@@ -27,27 +29,40 @@ export function useTasks() {
   const [view, setView] = useState<AppView>("calendar");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = useRef(data);
-  dataRef.current = data;
+  const ready = useRef(false);
+  const queue = useRef(Promise.resolve());
+  const [loadError, setLoadError] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
-  const persist = useCallback((next: AppData) => {
-    if (saveTimer.current) {
-      clearTimeout(saveTimer.current);
-    }
-    saveTimer.current = setTimeout(() => {
-      void saveAppData(next);
-    }, SAVE_DEBOUNCE_MS);
+  const flush = useCallback(async () => {
+    if (!ready.current) throw new Error("尚未加载数据");
+    let snapshot: AppData;
+    do {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      snapshot = dataRef.current;
+      const write = queue.current.then(() => saveAppData(snapshot));
+      queue.current = write.catch(() => {});
+      try {
+        await write;
+        setSaveError(false);
+      } catch (error) {
+        setSaveError(true);
+        throw error;
+      }
+    } while (snapshot !== dataRef.current);
   }, []);
 
-  const updateData = useCallback(
-    (updater: (prev: AppData) => AppData) => {
-      setData((prev) => {
-        const next = updater(prev);
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
+  const updateData = useCallback((updater: (prev: AppData) => AppData) => {
+    if (!ready.current) return;
+    const next = updater(dataRef.current);
+    if (next === dataRef.current) return;
+    // Keep an immediate snapshot even when React batches blur and exit together.
+    dataRef.current = next;
+    setData(next);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void flush().catch(console.warn), SAVE_DEBOUNCE_MS);
+  }, [flush]);
 
   useEffect(() => {
     let active = true;
@@ -56,6 +71,8 @@ export function useTasks() {
       const saved = await loadAppData();
       if (!active) return;
 
+      dataRef.current = saved;
+      ready.current = true;
       setData(saved);
       const hasSelectedDate = Boolean(saved.settings.selectedDate);
       const restoreTasks =
@@ -68,10 +85,16 @@ export function useTasks() {
       }
       void applyBackgroundOpacity(saved.settings.backgroundOpacity ?? 100);
       setLoaded(true);
-    })();
+    })().catch(() => {
+      if (active) {
+        ready.current = false;
+        setLoadError(true);
+      }
+    });
 
     return () => {
       active = false;
+      ready.current = false;
       if (saveTimer.current) {
         clearTimeout(saveTimer.current);
       }
@@ -79,9 +102,9 @@ export function useTasks() {
   }, []);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-
-    void listen<PinMode>("pin-mode-changed", (event) => {
+    let active = true;
+    const listener = listen<PinMode>("pin-mode-changed", (event) => {
+      if (!active) return;
       const mode = event.payload;
       if (mode !== "floating" && mode !== "normal" && mode !== "desktop") {
         return;
@@ -93,19 +116,36 @@ export function useTasks() {
           settings: { ...prev.settings, pinMode: mode },
         };
       });
-    }).then((fn) => {
-      unlisten = fn;
     });
 
     return () => {
-      unlisten?.();
+      active = false;
+      void listener.then(remove => remove()).catch(console.warn);
     };
   }, [updateData]);
 
-  const flush = useCallback(async () => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    await saveAppData(dataRef.current);
-  }, []);
+  useEffect(() => {
+    let active = true;
+    let quitting = false;
+    const listener = listen("save-before-quit", async () => {
+      if (!active || quitting) return;
+      quitting = true;
+      try {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        if (ready.current) await flush();
+        await invoke("finish_quit");
+      } catch {
+        setSaveError(true);
+        await invoke("show_save_error").catch(console.warn);
+      } finally {
+        quitting = false;
+      }
+    });
+    return () => {
+      active = false;
+      void listener.then(remove => remove()).catch(console.warn);
+    };
+  }, [flush]);
 
   const extensionCommand = useCallback((command: TaskCommand) => {
     updateData((prev) => applyTaskCommand(prev, command));
@@ -326,6 +366,45 @@ export function useTasks() {
     [data.tasks],
   );
 
+  const subscription = useRef<Promise<() => void> | null>(null);
+  const setReminder = useCallback((id: string, reminder?: Reminder) => {
+    updateData(prev => ({
+      ...prev, longTermTasks: (prev.longTermTasks ?? []).map(task =>
+        task.id === id ? { ...task, reminder } : task),
+    }));
+    void flush().catch(console.warn);
+  }, [updateData, flush]);
+
+  useEffect(() => {
+    if (!loaded || !("__TAURI_INTERNALS__" in window)) return;
+    let active = true;
+    const sub = listen<[string, number, string]>("reminder-action", ({payload: [id, at, action]}) => {
+      if (!active) return;
+      updateData(prev => ({
+        ...prev, longTermTasks: (prev.longTermTasks ?? []).map(task =>
+          task.id === id ? resolveAlarm(task, at, action, Date.now()) : task),
+      }));
+      void flush().catch(console.warn);
+    });
+    subscription.current = sub;
+    return () => {
+      active = false;
+      void sub.then(remove => remove()).catch(console.warn);
+    };
+  }, [loaded, flush, updateData]);
+
+  useEffect(() => {
+    if (!loaded || !subscription.current) return;
+    const jobs = (data.longTermTasks ?? []).flatMap(task =>
+      !task.done && !task.archived && validReminder(task.reminder) && task.reminder.enabled
+        ? [alarmJob(task, task.reminder)] : []);
+    let active = true;
+    void subscription.current.then(() => {
+      if (active) return invoke("sync_reminders", { jobs });
+    }).catch(console.warn);
+    return () => { active = false; };
+  }, [loaded, data.longTermTasks]);
+
   const addLongTermTask = useCallback(
     (title: string) => {
       const trimmed = title.trim();
@@ -464,6 +543,8 @@ export function useTasks() {
 
   return {
     data,
+    loadError,
+    saveError,
     flush,
     extensionCommand,
     importTaskBackup,
@@ -489,6 +570,7 @@ export function useTasks() {
     copyTasksFromDate,
     getTaskProgressOnDate,
     updateMonthSummary,
+    setReminder,
     addLongTermTask,
     toggleLongTermTask,
     toggleLongTermTaskArchive,

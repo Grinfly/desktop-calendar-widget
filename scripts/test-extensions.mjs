@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const bundled = await build({
   stdin: {
-    contents: 'export * from "./src/extensions/runtime.ts"; export * from "./src/extensions/taskApi.ts"; export * from "./src/lib/textContrast.ts"; export * as typography from "./extensions/typography/index.ts";',
+    contents: 'export * from "./src/extensions/runtime.ts"; export * from "./src/extensions/taskApi.ts"; export * from "./src/lib/textContrast.ts"; export * as typography from "./extensions/typography/index.ts"; export * as weather from "./extensions/world-invasion/index.ts";',
     resolveDir: root,
   },
   bundle: true, platform: "node", format: "esm", write: false,
 });
-const { ExtensionRuntime, compatibilityError, applyTaskCommand, listExtensionTasks, diffTasks, typography,
-  backdropForRegion, blendRgb, classifyBackdrop, classifyBackdropRows, classifyBackdropSides, contrastingTextColor, hexToRgb, luminance } =
+const { ExtensionRuntime, compatibilityError, applyTaskCommand, listExtensionTasks, diffTasks, typography, weather,
+  stableBackdrop, inkMap, localTextStyle, backdropForRegion, blendRgb, classifyBackdrop, classifyBackdropRows, classifyBackdropSides, contrastingTextColor, hexToRgb, luminance } =
   await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`);
 
 const manifest = (id, extra = {}) => ({ id, name: id, version: "1.0.0", entry: "index.js", description: "", apiVersion: 1, ...extra });
@@ -398,7 +398,8 @@ test("插件消息带发送者，停用后不再派发排队消息", async (t) =
 });
 
 test("世界事件忽略失效和无效数据，选择有效最强事件", async (t) => {
-  const event = (intensity, expiresAt = Date.now() + 60_000) => ({ type: "rain", intensity, label: "下雨", expiresAt });
+  const expiry = Date.now() + 60_000;
+  const event = (intensity, expiresAt = expiry) => ({ type: "rain", intensity, label: "下雨", expiresAt });
   const { runtime } = fixture({ old: { getWorldEvent: () => event(1, 0) }, invalid: { getWorldEvent: () => event(NaN) }, mild: { getWorldEvent: () => event(0.2) }, strong: { getWorldEvent: () => event(0.8) } });
   t.after(() => runtime.dispose());
   await runtime.start([manifest("old"), manifest("invalid"), manifest("mild"), manifest("strong")]);
@@ -406,4 +407,133 @@ test("世界事件忽略失效和无效数据，选择有效最强事件", async
   assert.equal(runtime.getWorldEvent(), runtime.getWorldEvent(), "未变化的事件不应反复触发动画");
   await runtime.setEnabled("strong", false);
   assert.equal(runtime.getWorldEvent().intensity, 0.2);
+});
+
+test("切换城市后丢弃旧响应，晴天清除天气但保留独立事件", async t => {
+  const pending = [], timers = [];
+  const signal = new AbortController();
+  const saved = ["window","localStorage","fetch"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis,k)]);
+  t.after(() => {
+    signal.abort();
+    for (const [k,d] of saved) {
+      if (d) Object.defineProperty(globalThis,k,d);
+      else delete globalThis[k];
+    }
+  });
+  const storage = memory();
+  storage.setItem("world-invasion:city-config",JSON.stringify({city:"甲",lat:10,lon:10}));
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:storage});
+  globalThis.window = new EventTarget();
+  globalThis.fetch = async url => ({
+    ok:true,
+    json:async () => url.includes("open-meteo") ? new Promise(resolve=>pending.push(resolve)) : [],
+  });
+  const wait = () => new Promise(resolve=>setImmediate(resolve));
+  await weather.init({signal:signal.signal, onCleanup:()=>()=>{}, invalidate(){},
+    timers:{setInterval:fn=>timers.push(fn)}});
+  await wait();
+  window.dispatchEvent(new CustomEvent("world-invasion:set-city",{detail:{city:"乙",lat:12,lon:12}}));
+  await wait();
+  const respond = async (i,code) => {
+    pending[i]({current:{weathercode:code,windspeed_10m:0}});
+    await wait();
+  };
+  await respond(1,0);
+  await respond(0,95);
+  assert.equal(weather.getWorldEvent(),undefined);
+  timers[0](); await wait(); await respond(2,95);
+  assert.match(weather.getWorldEvent().label,/乙/);
+  const simulated = {type:"solarFlare",intensity:1,expiresAt:Date.now()+60000,label:"test"};
+  window.dispatchEvent(new CustomEvent("world-invasion:simulate",{detail:simulated}));
+  timers[0](); await wait(); await respond(3,0);
+  assert.equal(weather.getWorldEvent(),simulated);
+  window.dispatchEvent(new CustomEvent("world-invasion:simulate"));
+  assert.equal(weather.getWorldEvent(),undefined);
+});
+
+test("小字增强在浅蓝、深蓝上达到 7:1，中灰取可用的最大对比度", () => {
+  for (const bg of [[160,188,211], [15,62,167], [119,119,119], [115,115,115]]) {
+    const b = luminance(bg);
+    const target = Math.min(7, Math.max((b+.05)/.05, 1.05/(b+.05)));
+    for (const preferred of ["#bdbdbd", "#ffffff", "#1c1a17", "#386aa2"]) {
+      const ink = luminance(hexToRgb(contrastingTextColor(preferred, bg)));
+      assert.ok((Math.max(ink,b)+.05)/(Math.min(ink,b)+.05) >= target - 1e-6);
+    }
+  }
+});
+
+test("透明面板左侧窄深色区域仅影响重叠文字，跨界说明分段选色", () => {
+  const samples = Array.from({length:32}, (_,i) =>
+    [(i+.5)/32, .5, i < 6 ? [15,62,167] : [160,188,211]]);
+  const style = (left,right) => localTextStyle(samples,{left,right,top:.49,bottom:.51},
+    bg => contrastingTextColor("#bdbdbd",bg));
+  assert.equal(style(.02,.12).crossing,false);
+  assert.ok(luminance(hexToRgb(style(.02,.12).color)) > .7);
+  assert.ok(luminance(hexToRgb(style(.22,.43).color)) < .04);
+  assert.equal(style(.22,.43).crossing,false);
+  assert.equal(style(.06,.97).crossing,true);
+  assert.equal(style(1.1,1.2),null);
+});
+
+test("隐藏、局部缺样、阈值抖动和单格文字干扰不会重置颜色", () => {
+  const filter = stableBackdrop();
+  const grid = v => Array.from({length: 9}, (_,i) =>
+    [((i%3)+.5)/32, (Math.floor(i/3)+.5)/24, [v,v,v]]);
+  const first = filter(grid(114));
+  assert.equal(filter(null),first);
+  assert.equal(filter([]),first);
+  assert.equal(filter(grid(123).slice(2)),first);
+  const blink = grid(114);
+  blink[4][2] = [230,230,230];
+  assert.equal(filter(blink), first);
+  assert.equal(filter(blink), first);
+  const changed = filter(grid(190));
+  assert.notEqual(changed,first);
+  assert.equal(filter(grid(190)),changed);
+});
+
+test("多行编辑框覆盖超过百格时仍能识别混合背景", () => {
+  const background = Array.from({length:768}, (_,i) => {
+    const v = i % 32 < 14 ? 13 : 184;
+    return [((i%32)+.5)/32, (Math.floor(i/32)+.5)/24, [v,v,v]];
+  });
+  const bounds = { left:.05, right:.95, top:.3, bottom:.8 };
+  assert.ok(localTextStyle(background,bounds,bg=>contrastingTextColor("#32926b",bg)).crossing);
+});
+
+test("持续的跨阈值变化最终生效，交替噪声不改变颜色", () => {
+  const filter = stableBackdrop();
+  const grid = v => Array.from({ length: 9 }, (_,i) =>
+    [((i%3)+.5)/32, (Math.floor(i/3)+.5)/24, [v,v,v]]);
+  const start = filter(grid(114));
+  for (let i=0; i<120; i++) assert.equal(filter(grid(i%2 ? 114 : 128)),start);
+  assert.equal(filter(grid(128)),start);
+  assert.equal(filter(grid(128))[0][2][0],128);
+  assert.equal(filter(grid(114))[0][2][0],128);
+  assert.equal(filter(grid(114))[0][2][0],114);
+});
+
+test("跨色文字渐变保留两端对比度，边界有中间色", () => {
+  const samples = Array.from({length:32},(_,i) =>
+    [(i+.5)/32,.5,i < 9 ? [13,13,13] : [184,184,184]]);
+  const mask = inkMap(samples, bg => contrastingTextColor("#ffffff",bg));
+  const ink = x => mask[(37*96+x)*4];
+  assert.ok(ink(25) > ink(26) && ink(26) > ink(27) && ink(27) > ink(28));
+  assert.equal(ink(25),255);
+  assert.equal(ink(28),hexToRgb(contrastingTextColor("#ffffff",samples[9][2]))[0]);
+});
+
+test("跨背景文字与单色标签保持相同的自选色，换色后两侧同步变化", () => {
+  const samples = [[.5/32,.5/24,[13,13,13]], [1.5/32,.5/24,[184,184,184]]];
+  for (const preferred of ["#32926b","#3979da","#9460be"]) {
+    const palette = bg => contrastingTextColor(preferred,bg);
+    const mask = inkMap(samples,palette);
+    samples.forEach(([, , bg],i) => {
+      const offset = (96+3*i+1)*4;
+      const expected = hexToRgb(palette(bg));
+      assert.ok(new Set(expected).size > 1);
+      assert.deepEqual([...mask.slice(offset,offset+4)], [...expected,255]);
+    });
+    assert.equal(mask[6*4+3],0);
+  }
 });

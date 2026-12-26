@@ -25,7 +25,9 @@ interface WorldEventState {
 
 // ─── 当前事件缓存 ───────────────────────────────────────────────────────────
 
-let currentEvent: WorldEventState | undefined;
+const events = new Map<"weather" | "earthquake" | "solarFlare" | "simulation", WorldEventState>();
+let locationRevision = 0;
+let weatherRequest = 0;
 let extensionApi: ExtensionAPI;
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -42,18 +44,22 @@ async function fetchJson<T>(url: string): Promise<T> {
   }
 }
 
-function setEvent(next: WorldEventState | undefined) {
+function setEvent(next: WorldEventState | undefined, source: "weather" | "earthquake" | "solarFlare" | "simulation") {
   if (extensionApi.signal.aborted) return;
-  currentEvent = next;
+  if (next) events.set(source, next);
+  else events.delete(source);
   extensionApi.invalidate();
-  if (next) {
-    console.log("[WorldInvasion] Active event set:", next);
-  }
   if (typeof window !== "undefined") {
-    try {
-      window.dispatchEvent(new CustomEvent("world-event-change", { detail: next }));
-    } catch {}
+    window.dispatchEvent(new CustomEvent("world-event-change", { detail: getWorldEvent() }));
   }
+}
+
+function locationChanged() {
+  locationRevision++;
+  setEvent(undefined, "weather");
+  setEvent(undefined, "earthquake");
+  void checkWeather();
+  void checkEarthquake();
 }
 
 // ─── 城市与坐标设置（真实所在地：天津市） ───────────────────────────────────
@@ -63,11 +69,12 @@ let userLat = 39.1424;
 let userLon = 117.1727;
 
 async function autoResolveDistrict(): Promise<void> {
+  const revision = locationRevision;
   try {
     const data = await fetchJson<{ locality?: string; city?: string; principalSubdivision?: string; latitude?: number; longitude?: number }>(
       "https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=zh"
     );
-    if (extensionApi.signal.aborted) return;
+    if (extensionApi.signal.aborted || revision !== locationRevision) return;
     const district =
       data.locality ||
       data.city ||
@@ -81,7 +88,7 @@ async function autoResolveDistrict(): Promise<void> {
         JSON.stringify({ city: userCity, lat: userLat, lon: userLon })
       );
       console.log("[WorldInvasion] Auto-resolved district location:", userCity, userLat, userLon);
-      void checkWeather();
+      locationChanged();
     }
   } catch (e) {
     console.warn("[WorldInvasion] Auto district resolution skipped:", e);
@@ -185,6 +192,7 @@ function wmoToEvent(
 }
 
 async function checkWeather(): Promise<void> {
+  const request = ++weatherRequest;
   try {
     const url =
       `https://api.open-meteo.com/v1/forecast` +
@@ -194,14 +202,12 @@ async function checkWeather(): Promise<void> {
     const data = await fetchJson<{
       current?: { weathercode: number; windspeed_10m: number };
     }>(url);
-    if (extensionApi.signal.aborted) return;
+    if (extensionApi.signal.aborted || request !== weatherRequest) return;
     if (!data.current) return;
     const { weathercode, windspeed_10m } = data.current;
     console.log("[WorldInvasion] Weather data:", userCity, weathercode, "wind:", windspeed_10m);
     const ev = wmoToEvent(weathercode, windspeed_10m);
-    if (ev) {
-      setEvent({ ...ev, expiresAt: Date.now() + 20 * 60 * 1000 });
-    }
+    setEvent(ev ? { ...ev, expiresAt: Date.now() + 20 * 60 * 1000 } : undefined, "weather");
   } catch (e) {
     console.warn("[WorldInvasion] Weather fetch error:", e);
   }
@@ -215,11 +221,12 @@ interface EqFeature {
 }
 
 async function checkEarthquake(): Promise<void> {
+  const revision = locationRevision;
   try {
     const url =
       "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson";
     const data = await fetchJson<{ features?: EqFeature[] }>(url);
-    if (extensionApi.signal.aborted) return;
+    if (extensionApi.signal.aborted || locationRevision !== revision) return;
     if (!data.features) return;
 
     const oneHourAgo = Date.now() - 60 * 60 * 1000;
@@ -238,7 +245,7 @@ async function checkEarthquake(): Promise<void> {
         intensity,
         label: `🌋 M${mag.toFixed(1)} ${f.properties.place}`,
         expiresAt: Date.now() + 5 * 60 * 1000,
-      });
+      }, "earthquake");
       break;
     }
   } catch (e) {
@@ -293,7 +300,7 @@ async function checkSolarFlare(): Promise<void> {
         intensity,
         label,
         expiresAt: Date.now() + 60 * 60 * 1000,
-      });
+      }, "solarFlare");
       break;
     }
   } catch (e) {
@@ -305,7 +312,8 @@ async function checkSolarFlare(): Promise<void> {
 
 export async function init(api: ExtensionAPI): Promise<void> {
   extensionApi = api;
-  currentEvent = undefined;
+  events.clear();
+  locationRevision++;
   console.log("[WorldInvasion] Initializing extension for", userCity);
   loadConfiguredLocation();
 
@@ -318,13 +326,13 @@ export async function init(api: ExtensionAPI): Promise<void> {
         userLon = e.detail.lon;
         localStorage.setItem("world-invasion:city-config", JSON.stringify(e.detail));
         console.log("[WorldInvasion] City switched to:", userCity);
-        void checkWeather();
+        locationChanged();
       }
     }) as EventListener, { signal: api.signal });
 
     // 监听手动模拟
     window.addEventListener("world-invasion:simulate", ((e: CustomEvent<WorldEventState | undefined>) => {
-      setEvent(e.detail);
+      setEvent(e.detail, "simulation");
     }) as EventListener, { signal: api.signal });
   }
 
@@ -344,8 +352,10 @@ export async function init(api: ExtensionAPI): Promise<void> {
 }
 
 export function getWorldEvent(): WorldEventState | undefined {
-  if (currentEvent && currentEvent.expiresAt < Date.now()) {
-    currentEvent = undefined;
+  let strongest: WorldEventState | undefined;
+  for (const [source, event] of events) {
+    if (event.expiresAt <= Date.now()) events.delete(source);
+    else if (Number.isFinite(event.intensity) && (!strongest || event.intensity > strongest.intensity)) strongest = event;
   }
-  return currentEvent;
+  return events.get("simulation") ?? strongest;
 }

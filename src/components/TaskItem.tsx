@@ -7,6 +7,8 @@ import { Tooltip } from "./Tooltip";
 
 interface TaskItemProps {
   task: Task;
+  alarm?: React.ReactNode;
+  alarmTime?: string;
   onToggle: () => void;
   onRequestDelete: () => void;
   onRequestDetail: () => void;
@@ -17,7 +19,7 @@ interface TaskItemProps {
 }
 
 export function TaskItem({
-  task,
+  task, alarm, alarmTime,
   onToggle,
   onRequestDelete,
   onRequestDetail,
@@ -139,7 +141,8 @@ export function TaskItem({
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commitEdit}
           onKeyDown={(event) => {
-            if (event.key === "Enter") commitEdit();
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+              if (event.key === "Enter") commitEdit();
             if (event.key === "Escape") {
               setDraft(task.title);
               setEditing(false);
@@ -158,12 +161,14 @@ export function TaskItem({
           >
             {task.title}
           </span>
+          {alarmTime && <small className="alarm-time">{alarmTime}</small>}
           {isTruncated && !expanded && (
             <span className="task-expand-hint">展开</span>
           )}
         </div>
       )}
 
+      {alarm}
       <TaskColorPicker colorId={task.color} onChange={onColorChange} />
 
       <div className="task-menu">

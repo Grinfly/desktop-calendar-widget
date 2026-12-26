@@ -6,7 +6,7 @@
 
 <br />
 
-[![Version](https://img.shields.io/badge/version-0.1.8-blue?style=flat-square)](./src/lib/version.ts)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue?style=flat-square)](./src/lib/version.ts)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square)](#)
 [![GitHub](https://img.shields.io/badge/GitHub-Grinfly%2Fdesktop--calendar--widget-181717?style=flat-square&logo=github)](https://github.com/Grinfly/desktop-calendar-widget)
 [![Tauri](https://img.shields.io/badge/Tauri-2-FFC131?style=flat-square&logo=tauri&logoColor=black)](https://tauri.app)
@@ -33,7 +33,10 @@ Small, translucent, and pin-able — see the date and what you need to do today 
 | Images in notes | Paste screenshots with Ctrl+V, open inline image links or thumbnails, and zoom, pan, or browse in a separate window |
 | Pin modes | Floating (always on top) / Desktop (release always-on-top) |
 | Transparency | Adjustable background opacity 20%–100% in Settings |
-| System tray | Show / hide, switch pin mode, quit |
+| System tray | Open today's tasks, this month's calendar or settings |
+| Taskbar clock | Open today's tasks from the clock on a primary or secondary display. Pin or resize the panel. |
+| Reminders | Schedule one-time or recurring reminders for long-term tasks while CanDo is running. |
+| Updates | Check GitHub Releases and install signed updates from the app. Users of v0.1.8 need to install v0.2.0 manually. |
 | Local storage | Data saved to `%APPDATA%/desktop-calendar-widget/data.json` |
 | Extensions | Install `.cando-ext` packages from Settings; unused features stay out of the app |
 

@@ -1,0 +1,143 @@
+.task-item:has(.alarm-trigger) {grid-template-columns:28px minmax(0,1fr) 23px 22px 24px}
+.alarm-trigger {display:grid;place-items:center;background:none;border:0;padding:0;color:var(--text);opacity:.65;height:26px;cursor:pointer;border-radius:8px}
+.alarm-trigger:hover,.alarm-trigger[aria-pressed=true] {opacity:1;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.alarm-time {font-size:11px;color:var(--text);line-height:1.5}
+.alarm-editor,.alarm-popup {display:flex;flex-direction:column;min-height:0;flex:1;font-size:13px;line-height:1.45}
+.alarm-popup {font-family:"Microsoft YaHei UI",sans-serif;text-shadow:none}
+.alarm-editor {
+  --control: color-mix(in srgb, var(--text) 6%, transparent);
+  --tint: color-mix(in srgb, var(--accent) 13%, transparent);
+  --mark: color-mix(in srgb, var(--accent) 88%, black);
+  accent-color: var(--accent);
+  color: var(--text);
+  container-type: inline-size;
+}
+.alarm-group {
+  background: color-mix(in srgb, var(--accent) calc(5% * var(--bg-alpha)), transparent);
+  padding: 9px 10px;
+  border-radius: 11px;
+}
+.alarm-group + .alarm-group {margin-top:8px}
+.alarm-group > .alarm-line:first-child {margin-top:0}
+.alarm-group > :last-child {margin-bottom:0}
+.alarm-editor .alarm-actions {margin:10px 0 0}
+.alarm-editor .alarm-actions button {font-size:12px}
+.alarm-editor .alarm-actions button:last-child {background:var(--tint);color:var(--accent-text)}
+.alarm-editor button:focus-visible,.alarm-editor input:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+@container (max-width: 288px) {
+  .alarm-editor .alarm-scroll {padding-inline:6px}
+  .alarm-group {padding-inline:6px}
+  .alarm-editor .clock-fields .alarm-step {gap:2px}
+  .alarm-editor .clock-fields .alarm-step input {width:32px;font-size:20px}
+  .alarm-editor .clock-fields .alarm-step button {width:23px;height:23px}
+  .alarm-editor .alarm-choice > button.settings-select-trigger {width:106px;padding-inline:7px}
+  .alarm-editor .alarm-actions button {padding-inline:5px}
+}
+.alarm-editor :is(button,input),.alarm-popup button {color:inherit;font:inherit;border:0;background:var(--control, transparent);padding:5px 8px;border-radius:8px;cursor:pointer;min-width:0}
+.alarm-editor input[type=checkbox]{width:15px;height:15px;vertical-align:middle;margin:0 5px}
+.alarm-editor button:hover,.alarm-popup button:hover{filter:brightness(.93)}
+.alarm-editor button[aria-pressed=true],.alarm-editor .primary {background:var(--mark);color:white}
+.alarm-editor header,.alarm-line,.alarm-summary,.alarm-step,.alarm-popup header,.alarm-popup footer {display:flex;align-items:center;justify-content:space-between;gap:4px}
+.alarm-editor header {padding:7px 12px 6px}
+.alarm-editor header strong {font-family:var(--font-display);font-size:14px}
+.alarm-editor header button {padding:4px 11px}
+.alarm-editor header button:first-child {background:transparent;color:var(--muted)}
+.alarm-scroll {padding:2px 10px 12px;overflow:auto;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text) 22%,transparent) transparent}
+.alarm-scroll::-webkit-scrollbar {display:none}
+.alarm-editor .clock-fields {margin:10px 0 12px;gap:8px}
+.alarm-editor .alarm-step {gap:5px;font-variant-numeric:tabular-nums}
+.alarm-editor .alarm-step button {background:var(--tint);color:var(--accent-text)}
+.alarm-editor .alarm-step input {color:var(--text);width:2.05em;font-size:22px}
+.alarm-editor .alarm-step span {margin:0;color:var(--muted)}
+.alarm-editor .alarm-line label {display:flex;align-items:center;white-space:nowrap}
+.alarm-editor .alarm-line input[type=checkbox] {margin:0 4px 0 0}
+.alarm-editor .alarm-summary + .alarm-line {font-size:12px;color:var(--muted)}
+.alarm-editor .alarm-summary + .alarm-line label {color:var(--text)}
+.alarm-summary {justify-content:flex-start;gap:6px;font-size:14px}
+.alarm-summary svg {color:var(--accent-text);flex:none}
+.alarm-summary strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alarm-line {margin:7px 0}
+.alarm-editor [role=alert] {color:var(--accent-text)}
+.alarm-editor [role=alert] {text-align:center;padding:6px}
+.alarm-step {flex:1;min-width:0;justify-content:center;gap:2px}
+.alarm-step button {border-radius:50%;width:25px;height:25px;padding:0;font-size:17px}
+.alarm-step input {font-size:21px;font-weight:600;padding:0;width:32px;background:none;text-align:center;cursor:text}
+.alarm-step input::-webkit-inner-spin-button {appearance:none}
+.alarm-step span {font-size:11px;margin-right:3px}
+.alarm-days,.alarm-presets {display:grid;gap:3px;margin:6px 0;grid-template-columns:1.65fr repeat(7,1fr)}
+.alarm-presets {grid-template-columns:repeat(3,1fr)}
+.alarm-days button,.alarm-presets button {font-size:12px;padding:6px 0}
+.alarm-editor small {display:block;color:var(--muted);font-size:11px;line-height:1.55}
+
+.alarm-editor .alarm-choice > .settings-select-trigger {
+  width: 120px;
+  justify-content: space-between;
+  padding: 6px 11px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface) calc(62% * var(--bg-alpha)), transparent);
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.alarm-choice > .settings-select-trigger::after { margin-right: 2px; transition: transform .15s; }
+.alarm-choice > .settings-select-trigger[aria-expanded=true]::after { transform: translateY(3px) rotate(225deg); }
+.alarm-editor .alarm-choice > button:is(:focus-visible,[aria-expanded=true]) {
+  border-color: var(--mark);
+  box-shadow: 0 0 0 2px var(--tint);
+}
+.alarm-choice .alarm-options {
+  width: 120px;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb,var(--text) 15%,transparent);
+  border-radius: 11px;
+  --frost-tint: rgb(var(--bg-rgb));
+  background: color-mix(in srgb, var(--frost-tint) 96%, transparent);
+  box-shadow: 0 5px 18px #0002;
+  overscroll-behavior: contain;
+}
+.alarm-choice .alarm-options[data-dark-frost] {
+  --frost-tint: color-mix(in srgb, rgb(var(--bg-rgb)) 15%, #101318);
+}
+.alarm-editor .alarm-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 9px;
+  background: transparent;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.alarm-editor .alarm-options button:is(:hover,:focus-visible) { background: color-mix(in srgb,var(--text) 8%,transparent); outline: none; filter: none; }
+.alarm-editor .alarm-options button[aria-checked=true] { background: var(--tint); color: var(--text); font-weight: 600; }
+.alarm-options [aria-checked=true]::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: translate(-2px,-1px) rotate(45deg);
+}
+.alarm-editor .alarm-listen { display:grid;place-items:center;margin-left:auto;margin-right:2px;width:29px;height:29px;padding:0;color:var(--accent-text);background:var(--tint); }
+.alarm-editor button:disabled { opacity:.38;cursor:default }
+.alarm-dates { padding: 4px 7px 7px; border:1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius:11px; }
+.alarm-dates .alarm-line { margin:0 0 5px; }
+.alarm-week { display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:12px; }
+.alarm-week span { color:var(--muted); }
+.alarm-editor .alarm-dates button { background:transparent;padding:4px 0; }
+.alarm-editor .alarm-dates button:enabled:not([aria-pressed=true]):hover { background:var(--tint);color:var(--accent-text); }
+.alarm-dates .alarm-line button { width:30px;font-size:17px; }
+.alarm-popup {box-sizing:border-box;width:100vw;height:100vh;justify-content:space-between;background:#202422;color:#fff9ed;border:1px solid #7e836c;border-radius:20px;padding:28px;gap:12px}
+.alarm-popup header {justify-content:flex-start;gap:12px;color:#e5e6dd;font-size:15px}
+.alarm-popup header svg {color:#ffe19a;background:#49412e;padding:9px;width:40px;height:40px;border-radius:14px;box-sizing:border-box}
+.alarm-popup header button {background:#393e3b;margin-left:auto;font-size:21px;line-height:1;width:30px;border-radius:50%;padding:4px}
+.alarm-popup strong {font-size:28px;overflow:auto;overflow-wrap:anywhere;line-height:1.4;user-select:text;scrollbar-width:thin}
+.alarm-popup footer {gap:12px}
+.alarm-popup footer button {flex:1;border-radius:14px;background:#373d39;font-size:16px;padding:12px 4px}
+.alarm-popup footer button:last-child {background:#ffe09a;color:#34270e;font-weight:bold}
+.alarm-popup:is(.banner,.light){padding:14px 18px;gap:6px;border-radius:14px}
+.alarm-popup:is(.banner,.light) strong {font-size:19px}
+.alarm-popup:is(.banner,.light) header,.alarm-popup:is(.banner,.light) footer button {font-size:13px}
+.alarm-popup:is(.banner,.light) footer button {padding:8px 2px}
+.alarm-popup:is(.banner,.light) header svg {width:28px;height:28px;padding:5px;border-radius:9px}

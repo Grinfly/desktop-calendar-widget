@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-
+import { ContrastTextarea } from "./ContrastTextarea";
 import { toMonthKey } from "../lib/dates";
 import type { Task } from "../lib/types";
 
@@ -30,18 +29,7 @@ export function MonthSummaryPanel({
   onSummaryChange,
 }: MonthSummaryPanelProps) {
   const monthKey = toMonthKey(month);
-  const [text, setText] = useState(summary);
   const { total, done, open } = monthTaskCounts(tasks, monthKey);
-
-  useEffect(() => {
-    setText(summary);
-  }, [monthKey, summary]);
-
-  const commit = () => {
-    if (text !== summary) {
-      onSummaryChange(text);
-    }
-  };
 
   return (
     <section className="month-summary-panel" aria-label="本月总结">
@@ -59,12 +47,11 @@ export function MonthSummaryPanel({
           <span className="month-summary-stat-label">未完成</span>
         </div>
       </div>
-      <textarea
+      <ContrastTextarea
         className="month-summary-textarea"
-        value={text}
+        value={summary}
         placeholder="记下这个月做了什么"
-        onChange={(event) => setText(event.target.value)}
-        onBlur={commit}
+        onChange={(event) => onSummaryChange(event.target.value)}
       />
     </section>
   );

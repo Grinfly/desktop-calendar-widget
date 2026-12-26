@@ -1,6 +1,10 @@
+import { useTaskDraft } from "../hooks/useTaskDraft";
 import { useEffect, useRef, useState } from "react";
 
 import type { LongTermTask, TaskDetailUpdate } from "../lib/types";
+import { Bell } from "./Bell";
+import { ReminderEditor } from "./Reminders";
+import { when, type Reminder } from "../lib/reminders";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { TaskDetailPanel } from "./TaskDetailPanel";
 import { TaskItem } from "./TaskItem";
@@ -8,6 +12,7 @@ import { Tooltip } from "./Tooltip";
 
 interface LongTermTaskPanelProps {
   tasks: LongTermTask[];
+  onReminder: (id: string, reminder?: Reminder) => void;
   detailTaskId: string | null;
   onOpenDetail: (taskId: string) => void;
   onCloseDetail: () => void;
@@ -22,7 +27,7 @@ interface LongTermTaskPanelProps {
 }
 
 export function LongTermTaskPanel({
-  tasks,
+  tasks, onReminder,
   detailTaskId,
   onOpenDetail,
   onCloseDetail,
@@ -35,7 +40,8 @@ export function LongTermTaskPanel({
   onDetailsChange,
   onScheduleToday,
 }: LongTermTaskPanelProps) {
-  const [input, setInput] = useState("");
+  const [alarmId, editAlarm] = useState<string | null>(null);
+  const [input, setInput] = useTaskDraft("long-term");
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<"all" | "active" | "archived">("all");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,6 +81,12 @@ export function LongTermTaskPanel({
       onCloseDetail();
     }
   };
+
+  const editing = tasks.find(t => t.id === alarmId);
+  if (editing && !editing.done && !editing.archived) {
+    return <ReminderEditor task={editing} onClose={() => editAlarm(null)}
+      onSave={value => { onReminder(editing.id, value); editAlarm(null); }} />;
+  }
 
   if (detailTask) {
     return (
@@ -146,6 +158,10 @@ export function LongTermTaskPanel({
             <TaskItem
               key={task.id}
               task={task}
+              alarmTime={task.reminder?.enabled && !task.done && !task.archived ? when(task.reminder.at) : undefined}
+              alarm={!task.done && !task.archived ? <button type="button" className="alarm-trigger"
+                aria-label="设置到点提醒" title="设置到点提醒" aria-pressed={!!task.reminder?.enabled}
+                onClick={() => editAlarm(task.id)}><Bell /></button> : undefined}
               onToggle={() => onToggle(task.id)}
               onRequestDelete={() => setPendingDeleteId(task.id)}
               onRequestDetail={() => onOpenDetail(task.id)}
@@ -170,6 +186,7 @@ export function LongTermTaskPanel({
             placeholder="记录长期待办..."
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               if (event.key === "Enter") submit();
             }}
           />

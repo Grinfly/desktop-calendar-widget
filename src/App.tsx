@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 
 import {
   getTodayMonth,
@@ -7,6 +8,7 @@ import {
   toDateKey,
   toMonthKey,
 } from "./lib/dates";
+import { recoverAppData } from "./lib/storage";
 import { useDateTick } from "./hooks/useDateTick";
 import { useTaskbarClock } from "./hooks/useTaskbarClock";
 import { useSmallBean } from "./hooks/useSmallBean";
@@ -15,6 +17,7 @@ import { CalendarGrid } from "./components/CalendarGrid";
 import { DatePickerPanel } from "./components/DatePickerPanel";
 import { LongTermTaskPanel } from "./components/LongTermTaskPanel";
 import { MonthSummaryPanel } from "./components/MonthSummaryPanel";
+import { useAppUpdate } from "./components/AppUpdate";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { TaskList } from "./components/TaskList";
 import { ResizeHandles } from "./components/ResizeHandles";
@@ -77,6 +80,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
       ? getDayBadge
       : undefined;
 
+  const updater = useAppUpdate(loaded, tasks.flush);
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showMonthSummary, setShowMonthSummary] = useState(false);
@@ -118,7 +122,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     if (!showSettings) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
         setShowSettings(false);
       }
     };
@@ -130,7 +134,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     if (!showMonthSummary || showSettings || showLongTermTasks || pickerMode !== null) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
         setShowMonthSummary(false);
       }
     };
@@ -142,7 +146,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     if (!showLongTermTasks || showSettings || pickerMode !== null) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
         closeLongTermTasks();
       }
     };
@@ -154,7 +158,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     if (view !== "tasks" || pickerMode !== null || showSettings || showLongTermTasks) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
         if (detailTaskId) {
           setDetailTaskId(null);
           return;
@@ -213,11 +217,49 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     if (await smallBean.setCollapsed(false)) openToday();
   };
 
+  const goToTodayMonth = () => {
+    setPickerMode(null);
+    setShowSettings(false);
+    setShowMonthSummary(false);
+    setShowLongTermTasks(false);
+    setDetailTaskId(null);
+    setLongTermDetailTaskId(null);
+    setCurrentMonth(getTodayMonth());
+    if (view !== "calendar") goToCalendar();
+  };
+
+  const openSettings = () => {
+    setPickerMode(null);
+    setShowLongTermTasks(false);
+    setShowSettings(true);
+  };
+
+  const openFromTray = async (page?: string) => {
+    if (smallBean.collapsed && !(await smallBean.setCollapsed(false))) return;
+    if (page === "settings") openSettings();
+    else if (page === "month") goToTodayMonth();
+    else openToday();
+  };
+
+  const trayAction = useRef(openFromTray);
+  trayAction.current = openFromTray;
+  useEffect(() => {
+    if (!loaded) return;
+    let active = true;
+    const listener = listen<string>("tray-open", event => {
+      if (active) void trayAction.current(event.payload);
+    });
+    return () => {
+      active = false;
+      void listener.then(remove => remove()).catch(console.error);
+    };
+  }, [loaded]);
+
   const clock = useTaskbarClock(
     loaded && smallBean.available,
     data.settings.replaceSystemClock === true,
     enabled => tasks.updateSettings({ replaceSystemClock: enabled }),
-    openToday,
+    openFromTray,
     smallBean.syncState,
   );
 
@@ -236,6 +278,10 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     );
   }
 
+  const pinProps = clock?.enabled
+    ? { clockPopup: true, pinMode: clock.pinned ? "floating" as const : "normal" as const, onPinToggle: clock.togglePin }
+    : { pinMode: data.settings.pinMode, onPinToggle: togglePinMode };
+
   const selectedDate = data.settings.selectedDate;
   const selectedTasks = selectedDate ? (data.tasks[selectedDate] ?? []) : [];
   const selectedDateObj = selectedDate ? parseDateKey(selectedDate) : undefined;
@@ -252,11 +298,6 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
   );
 
   const closePicker = () => setPickerMode(null);
-  const openSettings = () => {
-    setPickerMode(null);
-    setShowLongTermTasks(false);
-    setShowSettings(true);
-  };
   const openMonthSummaryFromBar =
     !showSettings && !showLongTermTasks && pickerMode !== "month"
       ? openMonthSummary
@@ -265,17 +306,12 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
   const collapseToBean = !clock?.enabled && smallBean.enabled && !smallBean.busy
     ? () => void smallBean.setCollapsed(true)
     : undefined;
-  const goToTodayMonth = () => {
-    setCurrentMonth(getTodayMonth());
-    setPickerMode(null);
-    setShowSettings(false);
-    setShowLongTermTasks(false);
-  };
 
   const mainContent = showSettings ? (
     <SettingsPanel
       smallBean={smallBean.available && !clock?.enabled ? smallBean : undefined}
       clock={clock}
+      updateSection={updater.settings}
       taskData={data}
       onImportTaskBackup={importTaskBackup}
       backgroundOpacity={data.settings.backgroundOpacity ?? 100}
@@ -294,6 +330,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
       detailTaskId={longTermDetailTaskId}
       onOpenDetail={setLongTermDetailTaskId}
       onCloseDetail={() => setLongTermDetailTaskId(null)}
+      onReminder={tasks.setReminder}
       onAdd={addLongTermTask}
       onToggle={toggleLongTermTask}
       onToggleArchive={toggleLongTermTaskArchive}
@@ -385,20 +422,22 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     <div className="widget-shell">
       <ResizeHandles />
       <div className="widget-card">
+        {updater.dialog}
         <HolidayFx kind={getDayAtmosphere(new Date())} />
         <WorldFx event={worldEvent} active={!showSettings} />
         <div className="widget-body">
+        {clock?.pinError && <p className="small-bean-error" role="alert">{clock.pinError}</p>}
         {smallBean.error && !showSettings && <p className="small-bean-error" role="status">{smallBean.error}</p>}
         {showLongTermTasks ? (
           <>
             <TitleBar
               month={currentMonth}
-              pinMode={data.settings.pinMode}
-              onPinToggle={() => void togglePinMode()}
+              {...pinProps}
               onOpenSettings={openSettings}
               settingsOpen={showSettings}
               onCollapseToBean={collapseToBean}
               showMonthNav={false}
+              onGoToTodayMonth={clock?.enabled ? goToTodayMonth : undefined}
               detailOpen={Boolean(longTermDetailTaskId)}
               longTermTasksOpen={true}
               onOpenLongTermTasks={openLongTermTasks}
@@ -410,12 +449,12 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
           <>
             <TitleBar
               month={currentMonth}
-              pinMode={data.settings.pinMode}
-              onPinToggle={() => void togglePinMode()}
+              {...pinProps}
               onOpenSettings={openSettings}
               settingsOpen={showSettings}
               onCollapseToBean={collapseToBean}
               showMonthNav={false}
+              onGoToTodayMonth={clock?.enabled ? goToTodayMonth : undefined}
               dateKey={selectedDate}
               detailOpen={Boolean(detailTaskId)}
               longTermTasksOpen={false}
@@ -441,8 +480,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
           <>
             <TitleBar
               month={currentMonth}
-              pinMode={data.settings.pinMode}
-              onPinToggle={() => void togglePinMode()}
+              {...pinProps}
               onOpenSettings={openSettings}
               settingsOpen={showSettings}
               onCollapseToBean={collapseToBean}
@@ -464,7 +502,7 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
               onDoubleClick={() => {
                 if (selectedDate) {
                   setShowMonthSummary(false);
-                  selectDate(new Date(selectedDate));
+                  selectDate(parseDateKey(selectedDate));
                 }
               }}
               onGoToTodayMonth={goToTodayMonth}
@@ -485,9 +523,23 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
 
 export default function App() {
   const tasks = useTasks();
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
+  if (tasks.loadError) {
+    return <section className="storage-warning" role="alert">
+      <strong>无法读取待办，已暂停写入</strong>
+      <p>可重试读取，或恢复上一版备份。恢复时会另存损坏的文件。</p>
+      {recoveryFailed && <p>未能恢复，请检查备份和文件权限。</p>}
+      <button onClick={() => window.location.reload()}>重新读取</button>
+      <button onClick={() => void recoverAppData().catch(() => setRecoveryFailed(true))}>恢复备份</button>
+    </section>;
+  }
   return (
     <ExtensionProvider tasks={tasks}>
       <AppShell tasks={tasks} />
+      {tasks.saveError && <div className="storage-warning" role="alert">
+        保存失败，请勿关闭。
+        <button onClick={() => void tasks.flush().catch(console.warn)}>重试保存</button>
+      </div>}
     </ExtensionProvider>
   );
 }

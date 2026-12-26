@@ -10,6 +10,8 @@ export interface TaskBackup {
   longTermTasks: LongTermTask[];
 }
 
+import { validReminder } from "./reminders";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -27,7 +29,9 @@ function readTask(value: unknown): LongTermTask {
     throw new Error("备份中含有无效的待办记录");
   }
   const { id, title, done, note, noteImages, color, archived } = value;
-  return { id, title, done, note, noteImages, color, archived };
+  const reminder = value.reminder;
+  if (reminder !== undefined && !validReminder(reminder)) throw new Error("备份中含有无效的提醒");
+  return { id, title, done, note, noteImages, color, archived, ...(reminder ? { reminder } : {}) };
 }
 
 export function parseTaskBackup(json: string): TaskBackup {
@@ -52,7 +56,7 @@ export function parseTaskBackup(json: string): TaskBackup {
       throw new Error("备份中含有无效的日期待办列表");
     }
     tasks[key] = entries.map((entry) => {
-      const { archived: _archived, ...task } = readTask(entry);
+      const { archived: _archived, reminder: _reminder, ...task } = readTask(entry);
       return task;
     });
   }

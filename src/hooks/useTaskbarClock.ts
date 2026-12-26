@@ -7,11 +7,25 @@ export function useTaskbarClock(
   available: boolean,
   enabled: boolean,
   save: (enabled: boolean) => void,
-  open: () => void,
+  open: (page?: string) => void,
   syncBean: (state: SmallBeanState) => void,
 ) {
   const callbacks = useRef({ open, save, enabled });
   callbacks.current = { open, save, enabled };
+  const [pinned, setPinned] = useState(false);
+  const popupId = useRef(0);
+  const [pinError, setPinError] = useState("");
+  const togglePin = async () => {
+    setPinError("");
+    const id = popupId.current;
+    try {
+      const next = await invoke<boolean>("toggle_clock_pin");
+      if (popupId.current === id) setPinned(next);
+    } catch (cause) {
+      if (popupId.current === id) setPinError("弹窗置顶失败，请重新点击图钉。");
+      console.warn("时钟钉住状态未改变", cause);
+    }
+  };
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,7 +33,14 @@ export function useTaskbarClock(
     if (!available) return;
     let active = true;
     const handlers = [
-      listen("clock-open", () => { if (active) callbacks.current.open(); }),
+      listen<string>("clock-open", event => {
+        if (!active) return;
+        popupId.current++;
+        setPinError("");
+        setPinned(false);
+        callbacks.current.open(event?.payload);
+        window.dispatchEvent(new Event("cando-clock-open"));
+      }),
     ];
     void Promise.all(handlers).then(async () => {
       if (active && callbacks.current.enabled) {
@@ -44,6 +65,9 @@ export function useTaskbarClock(
     setError(null);
     try {
       const bean = await invoke<SmallBeanState>("set_taskbar_clock", { enabled: next });
+      popupId.current++;
+      setPinError("");
+      setPinned(false);
       if (!next) syncBean(bean);
       save(next);
     } catch (cause) {
@@ -54,5 +78,5 @@ export function useTaskbarClock(
     }
   };
 
-  return available ? { enabled, busy, error, setEnabled } : undefined;
+  return available ? { enabled, busy, error, setEnabled, pinned, togglePin, pinError } : undefined;
 }

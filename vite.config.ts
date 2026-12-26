@@ -10,6 +10,11 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      input: { main: path.resolve(rootDir, "index.html"), reminder: path.resolve(rootDir, "reminder.html") },
+    },
+  },
 
   // Prevent bundling two React copies (causes useState dispatcher = null).
   resolve: {

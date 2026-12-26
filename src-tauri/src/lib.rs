@@ -4,6 +4,7 @@ mod holidays;
 mod image_preview;
 mod small_bean;
 mod storage;
+mod reminders;
 mod wallpaper;
 #[cfg(windows)]
 mod taskbar_clock;
@@ -19,7 +20,7 @@ use std::{
 use serde::Deserialize;
 use tauri::{
     image::Image,
-    menu::{CheckMenuItem, Menu, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, PhysicalPosition, PhysicalSize, WindowEvent,
 };
@@ -196,6 +197,8 @@ fn read_pin_mode() -> String {
 }
 
 struct TrayPinChecks {
+    desktop_menu: Menu<tauri::Wry>,
+    clock_menu: Menu<tauri::Wry>,
     floating: CheckMenuItem<tauri::Wry>,
     desktop: CheckMenuItem<tauri::Wry>,
 }
@@ -208,7 +211,12 @@ fn sync_tray_pin_checks(app: &tauri::AppHandle, mode: &str) {
 }
 
 fn switch_pin_mode(app: &tauri::AppHandle, window: &tauri::WebviewWindow, mode: &str) {
-    match apply_pin_mode(window, mode) {
+    #[cfg(windows)]
+    let deferred = taskbar_clock::enabled() && taskbar_clock::remember_desktop_mode(mode);
+    #[cfg(not(windows))]
+    let deferred = false;
+    let result = if deferred { Ok(()) } else { apply_pin_mode(window, mode) };
+    match result {
         Ok(()) => {
             let _ = persist_pin_mode(mode);
             sync_tray_pin_checks(app, mode);
@@ -420,9 +428,8 @@ fn load_data() -> Result<String, String> {
 fn save_data(json: String) -> Result<(), String> {
     let _guard = DATA_WRITES.lock().map_err(|e| e.to_string())?;
     let mut next = serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
-    if let Ok(stored) = serde_json::from_str::<serde_json::Value>(&storage::load_data()?) {
-        preserve_saved_bounds(&stored, &mut next);
-    }
+    let stored = serde_json::from_str::<serde_json::Value>(&storage::load_data()?).map_err(|e| e.to_string())?;
+    preserve_saved_bounds(&stored, &mut next);
     storage::save_data(serde_json::to_string_pretty(&next).map_err(|e| e.to_string())?)
 }
 
@@ -444,6 +451,14 @@ fn set_taskbar_clock(window: tauri::WebviewWindow, enabled: bool) -> Result<smal
             reveal_window(&window);
             return Err(error);
         }
+        let app = window.app_handle();
+        if let Some(tray) = app.tray_by_id("main-tray") {
+            let menus = app.state::<TrayPinChecks>();
+            let menu = if enabled { &menus.clock_menu } else { &menus.desktop_menu };
+            if let Err(error) = tray.set_menu(Some(menu.clone())) {
+                eprintln!("无法切换托盘菜单: {error}");
+            }
+        }
         if !enabled {
             small_bean::restore(&window);
             reveal_window(&window);
@@ -455,13 +470,24 @@ fn set_taskbar_clock(window: tauri::WebviewWindow, enabled: bool) -> Result<smal
 }
 
 #[tauri::command]
+fn toggle_clock_pin(window: tauri::WebviewWindow) -> Result<bool, String> {
+    #[cfg(windows)]
+    if window.label() == "main" && taskbar_clock::enabled() {
+        return taskbar_clock::toggle_popup_pin(&window);
+    }
+    Err("时钟弹窗未开启".into())
+}
+
+#[tauri::command]
 async fn set_pin_mode(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     mode: String,
 ) -> Result<(), String> {
     #[cfg(windows)]
-    taskbar_clock::restore(&window);
+    if taskbar_clock::enabled() {
+        return Err("时钟弹窗使用独立的钉住状态".into());
+    }
     apply_pin_mode(&window, &mode)?;
     sync_tray_pin_checks(&app, &mode);
     Ok(())
@@ -550,18 +576,57 @@ fn persist_window_bounds(x: i32, y: i32, width: u32, height: u32) -> Result<(), 
     storage::save_data(serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?)
 }
 
+#[tauri::command]
+fn show_save_error(window: tauri::WebviewWindow) {
+    reveal_window(&window);
+}
+
+#[tauri::command]
+fn finish_quit(window: tauri::WebviewWindow) {
+    if window.label() != "main" { return; }
+    let app = window.app_handle().clone();
+    app.state::<WindowBoundsSaver>().flush(window);
+    app.exit(0);
+}
+
+#[tauri::command]
+async fn latest_release_info() -> Result<(String, bool), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let data: serde_json::Value = ureq::get("https://api.github.com/repos/Grinfly/desktop-calendar-widget/releases/latest")
+            .set("User-Agent", "CanDo")
+            .timeout(Duration::from_secs(10))
+            .call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?;
+        let tag = data["tag_name"].as_str().ok_or("缺少版本号")?;
+        let assets = data["assets"].as_array().ok_or("缺少附件列表")?;
+        Ok((tag.to_string(), assets.iter().any(|a| a["name"] == "latest.json")))
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(WindowBoundsSaver::new())
         .invoke_handler(tauri::generate_handler![
             load_data,
             save_data,
+            storage::recover_data,
+            finish_quit,
+            show_save_error,
+            latest_release_info,
             storage::export_task_backup,
             storage::read_task_backup,
+            reminders::sync_reminders,
+            reminders::prepare_reminder,
+            reminders::reminder_ready,
+            reminders::read_reminder,
+            reminders::resolve_reminder,
+            reminders::preview_reminder,
+            reminders::preview_tone,
             image_preview::open_task_image_preview,
             image_preview::load_task_image_preview,
             set_pin_mode,
+            toggle_clock_pin,
             set_taskbar_clock,
             save_window_bounds,
             small_bean::get_small_bean_state,
@@ -577,8 +642,11 @@ pub fn run() {
             wallpaper::wallpaper_source_revision
         ])
         .setup(|app| {
+            reminders::start(app.handle());
             let initial_pin_mode = read_pin_mode();
-            let show_item = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
+            let today = MenuItem::with_id(app, "today", "今日待办", true, None::<&str>)?;
+            let month = MenuItem::with_id(app, "month", "本月日历", true, None::<&str>)?;
+            let settings = MenuItem::with_id(app, "settings", "设置", true, None::<&str>)?;
             let hide_item = MenuItem::with_id(app, "hide", "隐藏窗口", true, None::<&str>)?;
             let pin_floating = CheckMenuItem::with_id(
                 app,
@@ -596,20 +664,21 @@ pub fn run() {
                 initial_pin_mode == "desktop",
                 None::<&str>,
             )?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-
-            let menu = Menu::with_items(
-                app,
-                &[
-                    &show_item,
-                    &hide_item,
-                    &pin_floating,
-                    &pin_desktop,
-                    &quit_item,
-                ],
-            )?;
+            let quit_item = MenuItem::with_id(app, "quit", "退出蚕豆", true, None::<&str>)?;
+            let section = PredefinedMenuItem::separator(app)?;
+            let actions = PredefinedMenuItem::separator(app)?;
+            let end = PredefinedMenuItem::separator(app)?;
+            let menu = Menu::with_items(app, &[
+                &today, &month, &section, &pin_floating, &pin_desktop, &hide_item,
+                &actions, &settings, &end, &quit_item,
+            ])?;
+            let clock_menu = Menu::with_items(app, &[
+                &today, &month, &section, &settings, &end, &quit_item,
+            ])?;
 
             app.manage(TrayPinChecks {
+                desktop_menu: menu.clone(),
+                clock_menu,
                 floating: pin_floating,
                 desktop: pin_desktop,
             });
@@ -627,7 +696,7 @@ pub fn run() {
                 let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
             }
 
-            let _tray = TrayIconBuilder::new()
+            let _tray = TrayIconBuilder::with_id("main-tray")
                 .icon(tray_icon)
                 .tooltip("蚕豆")
                 .menu(&menu)
@@ -638,16 +707,23 @@ pub fn run() {
                         None => return,
                     };
 
+                    let id = event.id.as_ref();
+                    if matches!(id, "today" | "month" | "settings") {
+                        #[cfg(windows)]
+                        if taskbar_clock::from_tray(&window, Some(id)) {
+                            return;
+                        }
+                        reveal_window(&window);
+                        let _ = window.emit("tray-open", id);
+                        return;
+                    }
                     #[cfg(windows)]
                     if matches!(event.id.as_ref(), "hide" | "quit") {
                         taskbar_clock::dismiss(&window);
-                    } else {
+                    } else if !taskbar_clock::enabled() {
                         taskbar_clock::restore(&window);
                     }
                     match event.id.as_ref() {
-                        "show" => {
-                            reveal_window(&window);
-                        }
                         "hide" => {
                             app.state::<WindowBoundsSaver>().flush(window.clone());
                             let _ = window.hide();
@@ -659,8 +735,8 @@ pub fn run() {
                             switch_pin_mode(app, &window, "desktop");
                         }
                         "quit" => {
-                            app.state::<WindowBoundsSaver>().flush(window);
-                            app.exit(0);
+                            // The webview owns the debounce queue and active editor.
+                            let _ = window.emit("save-before-quit", ());
                         }
                         _ => {}
                     }
@@ -675,13 +751,8 @@ pub fn run() {
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
                             #[cfg(windows)]
-                            {
-                                if taskbar_clock::dismiss(&window) { return; }
-                                if taskbar_clock::owns_window() {
-                                    taskbar_clock::restore(&window);
-                                    reveal_window(&window);
-                                    return;
-                                }
+                            if taskbar_clock::from_tray(&window, None) {
+                                return;
                             }
                             if small_bean::is_collapsed() {
                                 reveal_window(&window);
@@ -717,6 +788,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == reminders::LABEL {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    reminders::close(window);
+                }
+                return;
+            }
             if window.label() == image_preview::LABEL && matches!(event, WindowEvent::Destroyed) {
                 image_preview::clear();
             }
@@ -724,6 +802,12 @@ pub fn run() {
                 return;
             }
             let app = window.app_handle();
+            #[cfg(windows)]
+            if matches!(event, WindowEvent::Focused(false)) {
+                if let Some(main) = app.get_webview_window("main") {
+                    taskbar_clock::preserve_pin(&main);
+                }
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if let Some(main_window) = app.get_webview_window("main") {
                     #[cfg(windows)]
