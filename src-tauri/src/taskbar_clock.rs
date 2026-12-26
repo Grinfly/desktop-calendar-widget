@@ -259,10 +259,12 @@ pub fn configure(window: &WebviewWindow, enabled: bool) -> Result<(), String> {
             let _ = ready.send(Err(error.to_string()));
         }
     });
-    status.recv_timeout(Duration::from_secs(2)).map_err(|_| {
+    let result = status.recv_timeout(Duration::from_secs(2))
+        .unwrap_or_else(|_| Err("启动时钟监听超时".to_string()));
+    if let Err(error) = result {
         SESSION.fetch_add(1, Ordering::AcqRel);
-        "启动时钟监听超时".to_string()
-    })??;
+        return Err(error);
+    }
     set_transitions_disabled(window, true);
     if let Err(error) = window.hide() {
         SESSION.fetch_add(1, Ordering::AcqRel);
@@ -318,6 +320,7 @@ fn listen(
         }))
     });
     unsafe {
+        if !active(session) { return Ok(()); }
         let mut hook = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), None, 0)?;
         thread::spawn(move || {
             refresh(session);
@@ -325,7 +328,6 @@ fn listen(
         let timer = SetTimer(None, 0, 65, None);
         if timer == 0 {
             let _ = UnhookWindowsHookEx(hook);
-            SESSION.fetch_add(1, Ordering::AcqRel);
             return Err(windows::core::Error::from_win32());
         }
         let _ = ready.send(Ok(()));

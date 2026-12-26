@@ -228,7 +228,11 @@ fn source_revision() -> u64 {
 }
 
 #[tauri::command]
-pub fn sample_wallpaper_theme() -> Option<WallpaperTheme> {
+pub async fn sample_wallpaper_theme() -> Option<WallpaperTheme> {
+    tauri::async_runtime::spawn_blocking(read_wallpaper_theme).await.ok().flatten()
+}
+
+fn read_wallpaper_theme() -> Option<WallpaperTheme> {
     let path = desktop_wallpaper_path()?;
     let (r, g, b) = average_color(&path).ok()?;
     Some(theme_from_average(r, g, b))
@@ -330,8 +334,8 @@ pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow) -> Option<Vec
 }
 
 #[tauri::command]
-pub fn wallpaper_source_revision() -> u32 {
-    source_revision() as u32
+pub async fn wallpaper_source_revision() -> u32 {
+    tauri::async_runtime::spawn_blocking(|| source_revision() as u32).await.unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -30,6 +30,23 @@ use tauri::{
 static CURRENT_PIN_MODE: Mutex<Option<String>> = Mutex::new(None);
 static DATA_WRITES: Mutex<()> = Mutex::new(());
 
+#[cfg(windows)]
+static CLOCK_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn startup_issue(stage: &'static str) {
+    use std::io::Write;
+    let Ok(dir) = storage::app_data_dir() else { return };
+    let path = dir.join("startup.log");
+    let rotate = path.metadata().is_ok_and(|m| m.len() >= 32 * 1024);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true).write(true).append(!rotate).truncate(rotate).open(path)
+    {
+        let time = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+        let _ = writeln!(file, "{time} {} {stage}", env!("CARGO_PKG_VERSION"));
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct Size {
     width: u32,
@@ -49,8 +66,6 @@ const MIN_WINDOW_WIDTH: u32 = 260;
 const MIN_WINDOW_HEIGHT: u32 = 300;
 const MAX_WINDOW_WIDTH: u32 = 640;
 const MAX_WINDOW_HEIGHT: u32 = 720;
-const DEFAULT_WINDOW_X: i32 = 120;
-const DEFAULT_WINDOW_Y: i32 = 80;
 const DEFAULT_WINDOW_WIDTH: u32 = 300;
 const DEFAULT_WINDOW_HEIGHT: u32 = 360;
 
@@ -108,7 +123,7 @@ struct Settings {
     pin_mode: String,
     #[serde(default, rename = "replaceSystemClock")]
     replace_system_clock: bool,
-    position: Position,
+    position: Option<Position>,
     #[serde(default)]
     size: Size,
 }
@@ -254,19 +269,38 @@ fn collect_monitor_rects(window: &tauri::WebviewWindow) -> Vec<(i32, i32, u32, u
         .collect()
 }
 
-fn apply_window_bounds(window: &tauri::WebviewWindow, x: i32, y: i32, width: u32, height: u32) {
-    let (width, height) = clamp_window_size(width, height);
-    let monitors = collect_monitor_rects(window);
-    let (x, y) = if is_plausible_position(x, y)
-        && bounds_visible_on_monitors(&monitors, x, y, width, height)
-    {
-        (x, y)
-    } else {
-        (DEFAULT_WINDOW_X, DEFAULT_WINDOW_Y)
-    };
+fn initial_physical_size(width: u32, height: u32, scale: f64) -> PhysicalSize<u32> {
+    let px = |logical: u32| (logical as f64 * scale).round() as u32;
+    PhysicalSize::new(width.max(px(MIN_WINDOW_WIDTH)), height.max(px(MIN_WINDOW_HEIGHT)))
+}
 
-    let _ = window.set_position(PhysicalPosition::new(x, y));
-    let _ = window.set_size(PhysicalSize::new(width, height));
+fn centered_axis(origin: i32, available: u32, extent: u32) -> i32 {
+    origin + (available.saturating_sub(extent) / 2) as i32
+}
+
+fn apply_window_bounds(window: &tauri::WebviewWindow, saved: Option<Position>, size: Size) {
+    let (width, height) = clamp_window_size(size.width, size.height);
+    if let Some(p) = saved.filter(|p| {
+        is_plausible_position(p.x, p.y)
+            && bounds_visible_on_monitors(&collect_monitor_rects(window), p.x, p.y, width, height)
+    }) {
+        let _ = window.set_position(PhysicalPosition::new(p.x, p.y));
+        let _ = window.set_size(PhysicalSize::new(width, height));
+        return;
+    }
+
+    // WebView2 enforces logical minimums after setup. Account for them before showing.
+    if let Ok(Some(monitor)) = window.primary_monitor() {
+        let area = monitor.work_area();
+        let actual = initial_physical_size(width, height, monitor.scale_factor());
+        let _ = window.set_size(actual);
+        let _ = window.set_position(PhysicalPosition::new(
+            centered_axis(area.position.x, area.size.width, actual.width),
+            centered_axis(area.position.y, area.size.height, actual.height),
+        ));
+    } else {
+        let _ = window.center();
+    }
 }
 
 fn ensure_window_on_screen(window: &tauri::WebviewWindow) {
@@ -274,47 +308,15 @@ fn ensure_window_on_screen(window: &tauri::WebviewWindow) {
         small_bean::ensure_on_screen(window);
         return;
     }
-    let Some(pos) = window.outer_position().ok() else {
-        apply_window_bounds(
-            window,
-            DEFAULT_WINDOW_X,
-            DEFAULT_WINDOW_Y,
-            DEFAULT_WINDOW_WIDTH,
-            DEFAULT_WINDOW_HEIGHT,
-        );
-        return;
-    };
-    let Some(size) = window.outer_size().ok() else {
-        apply_window_bounds(
-            window,
-            DEFAULT_WINDOW_X,
-            DEFAULT_WINDOW_Y,
-            DEFAULT_WINDOW_WIDTH,
-            DEFAULT_WINDOW_HEIGHT,
-        );
-        return;
-    };
-
-    if is_plausible_position(pos.x, pos.y)
-        && is_plausible_size(size.width, size.height)
-        && bounds_visible_on_monitors(
-            &collect_monitor_rects(window),
-            pos.x,
-            pos.y,
-            size.width,
-            size.height,
-        )
-    {
-        return;
+    if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
+        if is_plausible_position(pos.x, pos.y)
+            && is_plausible_size(size.width, size.height)
+            && bounds_visible_on_monitors(&collect_monitor_rects(window), pos.x, pos.y, size.width, size.height)
+        {
+            return;
+        }
     }
-
-    apply_window_bounds(
-        window,
-        DEFAULT_WINDOW_X,
-        DEFAULT_WINDOW_Y,
-        DEFAULT_WINDOW_WIDTH,
-        DEFAULT_WINDOW_HEIGHT,
-    );
+    apply_window_bounds(window, None, Size::default());
 }
 
 fn reveal_window(window: &tauri::WebviewWindow) {
@@ -356,13 +358,7 @@ fn restore_window_state(app: &tauri::AppHandle) -> Result<bool, String> {
     let raw = storage::load_data()?;
     let data: AppData = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
 
-    apply_window_bounds(
-        &window,
-        data.settings.position.x,
-        data.settings.position.y,
-        data.settings.size.width,
-        data.settings.size.height,
-    );
+    apply_window_bounds(&window, data.settings.position, data.settings.size);
     let clock = cfg!(windows) && data.settings.replace_system_clock;
     if !clock {
         small_bean::restore(&window);
@@ -446,10 +442,20 @@ fn preserve_saved_bounds(stored: &serde_json::Value, next: &mut serde_json::Valu
 }
 
 #[tauri::command]
-fn set_taskbar_clock(window: tauri::WebviewWindow, enabled: bool) -> Result<small_bean::Presentation, String> {
+async fn set_taskbar_clock(window: tauri::WebviewWindow, enabled: bool) -> Result<small_bean::Presentation, String> {
+    tauri::async_runtime::spawn_blocking(move || configure_clock(window, enabled))
+        .await.map_err(|e| e.to_string())?
+}
+
+fn configure_clock(window: tauri::WebviewWindow, enabled: bool) -> Result<small_bean::Presentation, String> {
     #[cfg(windows)]
     {
+        CLOCK_PENDING.store(false, Ordering::Release);
+        // Do not queue overlapping toggles while the hook thread is starting.
+        static SWITCH: Mutex<()> = Mutex::new(());
+        let _switch = SWITCH.try_lock().map_err(|_| "时钟模式正在切换")?;
         if let Err(error) = taskbar_clock::configure(&window, enabled) {
+            startup_issue("clock-init-failed");
             reveal_window(&window);
             return Err(error);
         }
@@ -642,6 +648,7 @@ pub fn run() {
             extensions::install_extension,
             extensions::uninstall_extension,
             extensions::read_extension_entry,
+            holidays::cached_work_rest_days,
             holidays::load_work_rest_days,
             wallpaper::sample_wallpaper_theme,
             wallpaper::sample_desktop_backdrop,
@@ -784,6 +791,26 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 if clock {
                     let _ = window.hide();
+                    #[cfg(windows)]
+                    {
+                        // If the WebView never reaches set_taskbar_clock, don't stay invisible.
+                        CLOCK_PENDING.store(true, Ordering::Release);
+                        let main = window.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_secs(8));
+                            if !CLOCK_PENDING.swap(false, Ordering::AcqRel)
+                                || taskbar_clock::enabled() || main.is_visible().unwrap_or(true) {
+                                return;
+                            }
+                            startup_issue("clock-startup-timeout");
+                            let check = main.clone();
+                            let _ = main.run_on_main_thread(move || {
+                                if !taskbar_clock::enabled() && !check.is_visible().unwrap_or(true) {
+                                    reveal_window(&check);
+                                }
+                            });
+                        });
+                    }
                 } else {
                     reveal_window(&window);
                 }
@@ -837,6 +864,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_launch_uses_work_area_center() {
+        let initial: AppData = serde_json::from_str(&storage::default_data_json()).unwrap();
+        assert!(initial.settings.position.is_none());
+        assert_eq!(initial_physical_size(300, 360, 1.25), PhysicalSize::new(325, 375));
+        assert_eq!(initial_physical_size(300, 360, 1.5), PhysicalSize::new(390, 450));
+        assert_eq!(centered_axis(0, 1920, 300), 810);
+        assert_eq!(centered_axis(48, 1032, 360), 384);
+        assert_eq!(centered_axis(-1920, 1920, 300), -1110);
+        assert_eq!(centered_axis(0, 280, 300), 0);
+    }
 
     #[test]
     fn rejects_minimized_window_position() {

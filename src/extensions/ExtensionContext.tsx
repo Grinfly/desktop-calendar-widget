@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { BackgroundContext, photoSampler, useCustomBackground } from "../components/CustomBackground";
 import {
   createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
@@ -74,8 +75,16 @@ export function ExtensionProvider({ children, tasks }: {
         if (active) setLoaded(true);
       }
     })();
+    let request = 0;
     const refreshBadges = () => {
-      void loadWorkRestDays().then((days) => { if (active) setHostDays(days); }).catch(() => {});
+      const id = ++request;
+      const show = (days: Record<string, string>) => {
+        if (active && id === request && Object.keys(days).length) setHostDays(days);
+      };
+      void invoke<Record<string, string>>("cached_work_rest_days")
+        .then(show).catch(() => {})
+        .then(() => { if (active && id === request) return loadWorkRestDays().then(show); })
+        .catch(() => {});
     };
     refreshBadges();
     let lastDate = toDateKey(new Date());

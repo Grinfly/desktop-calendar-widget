@@ -79,35 +79,64 @@ fn fetch_year(year: i32) -> Result<Vec<YearDay>, String> {
     Err(last_error)
 }
 
-fn refresh(today: &str) -> HolidayCache {
-    let mut days = HashMap::new();
-    for year in years_around(today) {
-        if let Ok(items) = fetch_year(year) {
-            for item in items {
-                days.insert(
-                    item.date,
-                    if item.is_off_day {
-                        "rest".to_string()
-                    } else {
-                        "work".to_string()
-                    },
-                );
-            }
+fn update_years(
+    today: &str,
+    mut cache: HolidayCache,
+    fetch: impl Fn(i32) -> Result<Vec<YearDay>, String>,
+) -> (HolidayCache, usize) {
+    let years = years_around(today);
+    let mut updated = 0;
+    for year in &years {
+        let Ok(items) = fetch(*year) else { continue };
+        if items.is_empty() {
+            continue;
         }
+        let prefix = format!("{year}-");
+        cache.days.retain(|date, _| !date.starts_with(&prefix));
+        for item in items {
+            let badge = if item.is_off_day { "rest" } else { "work" };
+            cache.days.insert(item.date, badge.to_string());
+        }
+        updated += 1;
     }
-    if days.is_empty() {
-        return read_cache();
+    if updated > 0 {
+        cache.fetched_on = today.to_string();
+        cache.days.retain(|date, _| {
+            date.get(..4)
+                .and_then(|year| year.parse().ok())
+                .is_some_and(|y| years.contains(&y))
+        });
     }
-    let cache = HolidayCache {
-        fetched_on: today.to_string(),
-        days,
-    };
-    write_cache(&cache);
+    (cache, updated)
+}
+
+fn refresh(today: &str, previous: HolidayCache) -> HolidayCache {
+    let (cache, updated) = update_years(today, previous, fetch_year);
+    if updated < 3 {
+        crate::startup_issue("holiday-refresh-incomplete");
+    }
+    if updated > 0 {
+        write_cache(&cache);
+    }
     cache
 }
 
 #[tauri::command]
-pub fn load_work_rest_days(today: String) -> HashMap<String, String> {
+pub async fn cached_work_rest_days() -> HashMap<String, String> {
+    tauri::async_runtime::spawn_blocking(|| read_cache().days)
+        .await
+        .unwrap_or_default()
+}
+
+// A cold cache can require several HTTP timeouts. Never wait on the WebView thread.
+#[tauri::command]
+pub async fn load_work_rest_days(today: String) -> HashMap<String, String> {
+    tauri::async_runtime::spawn_blocking(move || load_days(today))
+        .await
+        .unwrap_or_default()
+}
+
+fn load_days(today: String) -> HashMap<String, String> {
     if today.len() < 10 {
         return HashMap::new();
     }
@@ -115,12 +144,46 @@ pub fn load_work_rest_days(today: String) -> HashMap<String, String> {
     if cache.fetched_on == today && !cache.days.is_empty() {
         return cache.days;
     }
-    refresh(&today).days
+    refresh(&today, cache).days
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_keeps_last_cache_and_allows_retry() {
+        let cache = HolidayCache {
+            fetched_on: "2026-01-01".into(),
+            days: HashMap::from([("2026-05-01".into(), "rest".into())]),
+        };
+        let (result, updated) = update_years("2026-01-02", cache, |_| Err("offline".into()));
+        assert_eq!(updated, 0);
+        assert_eq!(result.fetched_on, "2026-01-01");
+        assert_eq!(result.days["2026-05-01"], "rest");
+    }
+
+    #[test]
+    fn partial_refresh_replaces_only_successful_years() {
+        let mut cache = HolidayCache::default();
+        cache.days.insert("2025-01-01".into(), "rest".into());
+        cache.days.insert("2026-01-03".into(), "work".into());
+        let (result, updated) = update_years("2026-01-02", cache, |year| {
+            if year == 2026 {
+                Ok(vec![YearDay {
+                    date: "2026-01-01".into(),
+                    is_off_day: true,
+                }])
+            } else {
+                Err("unavailable".into())
+            }
+        });
+        assert_eq!(updated, 1);
+        assert_eq!(result.fetched_on, "2026-01-02");
+        assert_eq!(result.days["2025-01-01"], "rest");
+        assert_eq!(result.days["2026-01-01"], "rest");
+        assert!(!result.days.contains_key("2026-01-03"));
+    }
 
     #[test]
     fn parses_off_and_work_days() {

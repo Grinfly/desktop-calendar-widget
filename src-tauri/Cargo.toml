@@ -1,6 +1,6 @@
 [package]
 name = "desktop-calendar-widget"
-version = "0.2.1"
+version = "0.2.2"
 description = "Desktop calendar todo widget"
 authors = ["Grinf"]
 edition = "2021"

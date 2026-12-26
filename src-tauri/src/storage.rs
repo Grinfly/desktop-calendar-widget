@@ -17,7 +17,6 @@ pub fn default_data_json() -> String {
   "tasks": {},
   "settings": {
     "pinMode": "floating",
-    "position": { "x": 120, "y": 80 },
     "size": { "width": 300, "height": 360 },
     "lastView": "calendar",
     "selectedDate": ""
