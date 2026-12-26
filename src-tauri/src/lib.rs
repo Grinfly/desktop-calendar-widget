@@ -3,7 +3,9 @@ mod extensions;
 mod holidays;
 mod image_preview;
 mod small_bean;
+mod background;
 mod storage;
+mod startup;
 mod reminders;
 mod wallpaper;
 #[cfg(windows)]
@@ -610,12 +612,16 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_data,
             save_data,
+            background::pick_background,
+            background::load_background,
+            background::clear_background,
             storage::recover_data,
             finish_quit,
             show_save_error,
             latest_release_info,
             storage::export_task_backup,
             storage::read_task_backup,
+            startup::startup_setting,
             reminders::sync_reminders,
             reminders::prepare_reminder,
             reminders::reminder_ready,

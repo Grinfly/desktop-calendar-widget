@@ -6,7 +6,7 @@
 
 <br />
 
-[![Version](https://img.shields.io/badge/version-0.2.0-blue?style=flat-square)](./src/lib/version.ts)
+[![Version](https://img.shields.io/badge/version-0.2.1-blue?style=flat-square)](./src/lib/version.ts)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square)](#)
 [![GitHub](https://img.shields.io/badge/GitHub-Grinfly%2Fdesktop--calendar--widget-181717?style=flat-square&logo=github)](https://github.com/Grinfly/desktop-calendar-widget)
 [![Tauri](https://img.shields.io/badge/Tauri-2-FFC131?style=flat-square&logo=tauri&logoColor=black)](https://tauri.app)
@@ -36,6 +36,7 @@
 | 系统托盘 | 直接打开今日待办、本月日历和设置 |
 | 任务栏时钟 | 点击主屏或副屏的任务栏时间打开今日待办，支持钉住、缩放与尺寸记忆 |
 | 到点提醒 | 长期待办支持单次和按星期重复提醒，需保持蚕豆在后台运行 |
+| 个性化设置 | 支持开机自启、自定义背景图片和调节图片浓度。 |
 | 应用更新 | 从 GitHub Releases 检查并安装签名更新，v0.1.8 用户需先手动安装 v0.2.0 |
 | 小蚕豆模式 | 在设置中开启，把窗口缩成可拖动的蚕豆图标；点击打开今天的待办，使用标题栏按钮收起 |
 | 本地存储 | 数据保存在 `%APPDATA%/desktop-calendar-widget/data.json` |

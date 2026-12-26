@@ -1,3 +1,4 @@
+import { BackgroundContext, photoSampler, useCustomBackground } from "../components/CustomBackground";
 import {
   createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
   type ReactNode,
@@ -174,10 +175,11 @@ export function ExtensionProvider({ children, tasks }: {
     };
   }, [runtime, revision, loaded, hostDays, install, uninstall, setEnabled, busy, error]);
 
+  const background = useCustomBackground(tasks);
   const backgroundOpacity = tasks.data.settings.backgroundOpacity ?? 100;
   const followWallpaper = tasks.data.settings.followWallpaper ?? true;
   const followWallpaperText = tasks.data.settings.followWallpaperText ?? false;
-  const defaultContrast = value.loaded && backgroundOpacity <= 50 && !value.appearance
+  const defaultContrast = value.loaded && (backgroundOpacity <= 50 || !!background.src) && !value.appearance
     && !value.states.some(({ manifest, status }) => manifest.id === "typography" && status === "active");
   const autoContrast = defaultContrast || value.appearance?.autoContrast === true;
   const transparentContrast = tasks.loaded && autoContrast && backgroundOpacity < 100;
@@ -189,7 +191,12 @@ export function ExtensionProvider({ children, tasks }: {
   }, [wallpaper, followWallpaper, followWallpaperText]);
 
   useLayoutEffect(() => {
-    const apply = () => applyWidgetAppearance(value.appearance, backgroundOpacity, wallpaper, backdrop, defaultContrast);
+    const sample = photoSampler();
+    const apply = () => {
+      const photo = autoContrast && background.src && backgroundOpacity === 100 ? sample() : null;
+      applyWidgetAppearance(value.appearance, backgroundOpacity, wallpaper,
+        photo ?? (transparentContrast ? backdrop : null), defaultContrast, !!photo);
+    };
     apply();
     if (!autoContrast) return;
 
@@ -218,17 +225,24 @@ export function ExtensionProvider({ children, tasks }: {
       scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; apply(); });
     };
     card.addEventListener("scroll", onScroll, true);
+    card.addEventListener("load", apply, true);
     return () => {
       observer.disconnect();
       resize.disconnect();
+      card.removeEventListener("load", apply, true);
       card.removeEventListener("scroll", onScroll, true);
       if (scrollFrame) cancelAnimationFrame(scrollFrame);
     };
-  }, [value.appearance, backgroundOpacity, wallpaper, followWallpaper, backdrop, autoContrast, defaultContrast]);
+  }, [value.appearance, backgroundOpacity, wallpaper, followWallpaper, backdrop, autoContrast, defaultContrast,
+    background.src, background.strength, transparentContrast]);
 
   useEffect(() => () => applyWidgetAppearance(undefined), []);
 
-  return <ExtensionContext.Provider value={value}>{children}</ExtensionContext.Provider>;
+  return (
+    <BackgroundContext.Provider value={background}>
+      <ExtensionContext.Provider value={value}>{children}</ExtensionContext.Provider>
+    </BackgroundContext.Provider>
+  );
 }
 
 export function useExtensions(): ExtensionContextValue {

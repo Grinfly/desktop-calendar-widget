@@ -1,3 +1,4 @@
+import { BackgroundSettings } from "./CustomBackground";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ExtensionSlot } from "../extensions/ExtensionSlot";
@@ -7,6 +8,7 @@ import { openSettingsMenu } from "../lib/settingsMenu";
 import type { AppData } from "../lib/types";
 import { APP_VERSION } from "../lib/version";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { StartupSetting } from "./StartupSetting";
 import { Tooltip } from "./Tooltip";
 
 interface CityInfo {
@@ -632,21 +634,20 @@ export function SettingsPanel({
         <h2 className="settings-title">设置</h2>
       </div>
 
-      {clock && (
-        <div className="settings-section">
-          <div className="settings-clock-row">
-            <label className="settings-toggle">
-              <input type="checkbox" checked={clock.enabled} disabled={clock.busy}
-                onChange={(event) => void clock.setEnabled(event.target.checked)} />
-              替换系统时间日期面板
-            </label>
-            <Tooltip wrap showOnClick content="开启后当前窗口会隐藏。点击主屏或副屏的任务栏时间查看今日待办，再点一次收起。钉住后，点击外部不会收起。若无法识别时钟，系统面板会保留，你仍可从托盘打开蚕豆。">
-              <button type="button" className="settings-ext-info" aria-label="查看替换系统时间日期面板的说明">?</button>
-            </Tooltip>
-          </div>
-          {clock.error && <p className="settings-error" role="status">{clock.error}</p>}
-        </div>
-      )}
+      <div className="settings-section settings-system-options">
+        <StartupSetting />
+        {clock && <div className="settings-clock-row">
+          <label className="settings-toggle">
+            <input type="checkbox" checked={clock.enabled} disabled={clock.busy}
+              onChange={(event) => void clock.setEnabled(event.target.checked)} />
+            替换系统时间日期面板
+          </label>
+          <Tooltip wrap showOnClick content="开启后当前窗口会隐藏。点击主屏或副屏的任务栏时间查看今日待办，再点一次收起。钉住后，点击外部不会收起。若无法识别时钟，系统面板会保留，你仍可从托盘打开蚕豆。">
+            <button type="button" className="settings-ext-info" aria-label="查看替换系统时间日期面板的说明">?</button>
+          </Tooltip>
+        </div>}
+        {clock?.error && <p className="settings-error" role="status">{clock.error}</p>}
+      </div>
 
       {smallBean && (
         <div className="settings-section">
@@ -659,6 +660,8 @@ export function SettingsPanel({
           {smallBean.error && <p className="settings-error" role="status">{smallBean.error}</p>}
         </div>
       )}
+
+      <BackgroundSettings opacity={backgroundOpacity} />
 
       <div className="settings-section">
         <label className="settings-label" htmlFor="background-opacity">

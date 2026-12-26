@@ -1,3 +1,4 @@
+import { useBackground } from "./components/CustomBackground";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 
@@ -34,6 +35,7 @@ type PickerMode = "month" | "date" | "copy" | null;
 function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
   useDateTick();
   const extensions = useExtensions();
+  const background = useBackground();
   const smallBean = useSmallBean(tasks.flush);
   const {
     data,
@@ -421,9 +423,13 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
   return (
     <div className="widget-shell">
       <ResizeHandles />
-      <div className="widget-card">
+      <div className="widget-card" style={background?.src ? { background: "transparent" } : undefined}>
         {updater.dialog}
-        <HolidayFx kind={getDayAtmosphere(new Date())} />
+        {background?.src ? (
+          <div className="custom-wall" aria-hidden="true">
+            <img src={background.src} alt="" draggable={false} style={{ opacity: background.strength / 100 }} />
+          </div>
+        ) : <HolidayFx kind={getDayAtmosphere(new Date())} />}
         <WorldFx event={worldEvent} active={!showSettings} />
         <div className="widget-body">
         {clock?.pinError && <p className="small-bean-error" role="alert">{clock.pinError}</p>}

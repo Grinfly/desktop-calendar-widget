@@ -40,6 +40,7 @@ export interface AppSettings {
   lastView: AppView;
   selectedDate: string;
   backgroundOpacity: number;
+  backgroundStrength?: number;
   /** 旧版配色，只在文字外观扩展首次启用时读取。 */
   textColor: string | null;
   showWorkRestBadges: boolean;

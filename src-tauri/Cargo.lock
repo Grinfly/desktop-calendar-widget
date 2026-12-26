@@ -762,8 +762,9 @@ dependencies = [
 
 [[package]]
 name = "desktop-calendar-widget"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
+ "base64 0.22.1",
  "dirs 6.0.0",
  "image",
  "rfd",
@@ -774,6 +775,7 @@ dependencies = [
  "tauri-plugin-updater",
  "ureq",
  "windows 0.58.0",
+ "winreg",
  "zip 2.4.2",
 ]
 
