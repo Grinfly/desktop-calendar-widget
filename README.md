@@ -1,118 +1,80 @@
 <div align="center">
 
-# CanDo · 蚕豆
+**简体中文** · [English](./README.en.md)
 
-**Put your calendar and todos gently on the desktop.**
+![蚕豆 CanDo — 把今天，放在桌面上。](docs/screenshots/v0.2.2/hero-zh.png)
 
-<br />
+[![GitHub release](https://img.shields.io/github/v/release/Grinfly/desktop-calendar-widget?style=flat-square&color=218454)](https://github.com/Grinfly/desktop-calendar-widget/releases/latest)
+![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-176fbc?style=flat-square)
+[![GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-7360ad?style=flat-square)](./LICENSE)
 
-[![Version](https://img.shields.io/badge/version-0.2.2-blue?style=flat-square)](./src/lib/version.ts)
-[![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square)](#)
-[![GitHub](https://img.shields.io/badge/GitHub-Grinfly%2Fdesktop--calendar--widget-181717?style=flat-square&logo=github)](https://github.com/Grinfly/desktop-calendar-widget)
-[![Tauri](https://img.shields.io/badge/Tauri-2-FFC131?style=flat-square&logo=tauri&logoColor=black)](https://tauri.app)
-[![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
-
-**English** | **[简体中文](./README.zh-CN.md)**
+**[下载 Windows 版](https://github.com/Grinfly/desktop-calendar-widget/releases/latest)** · [官方网站](https://www.cando.xin/) · [更新日志](https://github.com/Grinfly/desktop-calendar-widget/releases) · [问题反馈](https://github.com/Grinfly/desktop-calendar-widget/issues)
 
 </div>
 
----
+**蚕豆（CanDo）** 是一款开源的 Windows 桌面日历。点开日期写下待办，回到月历就能看到每天的完成进度。还没定日期的事，先放进长期待办。
 
-**CanDo（蚕豆）** is a lightweight Windows desktop widget that combines a calendar with a daily todo list. The name plays on *Calendar + Todo* — and sounds like *Can Do* in Chinese (*candou*, broad bean).
+## 核心功能
 
-Small, translucent, and pin-able — see the date and what you need to do today at a glance. Lunar dates, solar terms, and festivals are an optional extension.
+| 功能 | 用法 |
+| --- | --- |
+| 每日待办 | 用颜色区分任务，拖动调整顺序，复制前一天或指定日期的待办。 |
+| 长期待办 | 在备注里粘贴截图，按状态筛选任务，给重要事项设置单次或重复提醒。 |
+| 任务栏入口 | 开启「替换系统时间日期面板」后，点主屏或副屏的时钟就能打开今天的待办。 |
+| 桌面外观 | 窗口可置顶、调整大小。背景不透明度可调至 0%–100%，也可以使用本地图片。 |
+| 数据与备份 | 待办保存在本机。通过「设置 → 待办备份」导出或导入记录。 |
+| 启动与更新 | 可选开机自启，在应用内检查并安装更新。 |
 
-## Features
+## 界面预览
 
-| Module | Description |
-|--------|-------------|
-| Month view | Gregorian calendar; install the lunar extension for lunar dates, solar terms, and festivals |
-| Task progress | Colored bar under the date: yellow = pending, green = done, split by ratio |
-| Daily todos | Add, check off, edit, delete; row colors and expandable long text |
-| Long-term todos | Keep tasks without a date; edit notes and colors, filter active tasks, and copy tasks to today |
-| Images in notes | Paste screenshots with Ctrl+V, open inline image links or thumbnails, and zoom, pan, or browse in a separate window |
-| Pin modes | Floating (always on top) / Desktop (release always-on-top) |
-| Transparency | Adjustable background opacity 20%–100% in Settings |
-| System tray | Open today's tasks, this month's calendar or settings |
-| Taskbar clock | Open today's tasks from the clock on a primary or secondary display. Pin or resize the panel. |
-| Reminders | Schedule one-time or recurring reminders for long-term tasks while CanDo is running. |
-| Personalization | Choose a local background image, adjust its intensity, and enable launch at sign-in. |
-| Updates | Check GitHub Releases and install signed updates from the app. Users of v0.1.8 need to install v0.2.0 manually. |
-| Local storage | Data saved to `%APPDATA%/desktop-calendar-widget/data.json` |
-| Extensions | Install `.cando-ext` packages from Settings; unused features stay out of the app |
+以下图片使用 v0.2.2 的网页演示组件和示例数据。月历中的农历、节气和节日来自可选扩展。
 
-## Screenshots
+<table>
+  <tr><td align="center" width="50%"><img src="docs/screenshots/v0.2.2/calendar.png" width="400" alt="月历与农历扩展"><br><b>月历与农历扩展</b></td><td align="center" width="50%"><img src="docs/screenshots/v0.2.2/tasks.png" width="400" alt="每日待办与颜色标记"><br><b>每日待办与颜色标记</b></td></tr>
+  <tr><td align="center" width="50%"><img src="docs/screenshots/v0.2.2/long.png" width="400" alt="长期待办与状态筛选"><br><b>长期待办与状态筛选</b></td><td align="center" width="50%"><img src="docs/screenshots/v0.2.2/alarm.png" width="400" alt="到点提醒与重复日期"><br><b>到点提醒与重复日期</b></td></tr>
+</table>
 
-<p align="center">
-  <table>
-    <tr>
-      <td align="center"><img src="docs/screenshots/calendar.png" alt="Calendar view" width="240" /></td>
-      <td align="center"><img src="docs/screenshots/tasks-color.png" alt="Task list with color picker" width="240" /></td>
-      <td align="center"><img src="docs/screenshots/tasks-empty.png" alt="Empty task list" width="240" /></td>
-    </tr>
-  </table>
-</p>
+## 快速上手
 
-<p align="center">
-  <sub>Month view · Daily todos with row colors · Add a new task</sub>
-</p>
+1. 在 [最新发行版](https://github.com/Grinfly/desktop-calendar-widget/releases/latest) 的 **Assets** 中下载 Windows 10 / 11 x64 版本。常规安装选 `*-setup.exe`，免安装选 `*-portable.exe`。
+2. 打开蚕豆，点今天的日期，输入一条待办，按回车保存。
+3. 如需提醒，进入「长期待办」，添加任务后点旁边的铃铛，选好时间和重复日期后保存。
 
-## Requirements
+**提醒需要蚕豆保持运行。** 可以把窗口收到托盘。退出程序或电脑休眠期间错过的提醒会在恢复运行后补发。
 
-- Windows 10 / 11
-- Node.js 18+
-- Rust (MSVC toolchain)
-- Visual Studio 2022 C++ Build Tools
-- Windows 10 SDK
-- WebView2 (usually pre-installed)
+## 安装扩展
 
-## Development
+从 [发行页](https://github.com/Grinfly/desktop-calendar-widget/releases/latest) 下载所需的 `.cando-ext` 文件，在「设置 → 扩展 → 安装扩展」中选中它。
 
-```bash
+| 扩展包 | 功能 |
+| --- | --- |
+| `lunar.cando-ext` | 农历、节气和节日 |
+| `typography.cando-ext` | 字体、字形、文字颜色和自动对比度 |
+| `world-invasion.cando-ext` | 根据天气、地震等实时信息显示特效，需联网 |
+
+扩展与主程序共享页面环境，当前没有安全沙箱。请只安装来自可信来源的扩展。
+
+## 开发
+
+使用 React 19、TypeScript、Vite 和 Tauri 2 构建。开发环境需要 Node.js、Rust（MSVC）、Visual Studio 2022 C++ 生成工具、Windows SDK 和 WebView2。
+
+```sh
 git clone https://github.com/Grinfly/desktop-calendar-widget.git
 cd desktop-calendar-widget
-npm install
+npm ci
 npm run tauri dev
 ```
 
-If linking fails under Git Bash, use:
+扩展 API 1 支持待办读写、事件订阅、独立存储和面板注册。参考 [开发指南](docs/extensions.md) 和 [示例扩展](extensions/sdk-example/)。
 
-```bash
-scripts/build-windows.bat
-```
-
-## Build
-
-```bash
-scripts/build-windows.bat
-```
-
-Installer output: `src-tauri/target/release/bundle/`
-
-## Extensions
-
-The main app does not include the lunar calendar. Build and install the extension package separately:
-
-```bash
+```sh
+npm run test:extensions
+npm run build:extension -- sdk-example
 npm run build:ext:lunar
 ```
 
-Output: `dist-extensions/lunar.cando-ext`. Open Settings → Install extension and pick that file. Uninstalling removes `%APPDATA%/desktop-calendar-widget/extensions/<id>/`.
-
-## Tech Stack
-
-- **Frontend**: React 19 · TypeScript · Vite
-- **Desktop**: Tauri 2
-- **Calendar**: date-fns; the lunar extension uses lunar-javascript
-
-## Branding
-
-App icon and brand board live in [`branding/`](./branding/).
+扩展包输出至 `dist-extensions/`。构建签名发行版需配置 `TAURI_SIGNING_PRIVATE_KEY`，再运行 `npm run build:windows`。安装包位于 `src-tauri/target/release/bundle/`。
 
 ---
 
-<div align="center">
-
-**CanDo · 蚕豆** — Stay light. Stay on top of your day.
-
-</div>
+[GPL-3.0-only](LICENSE) · [品牌资源](branding/)
