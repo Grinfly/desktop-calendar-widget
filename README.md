@@ -8,7 +8,7 @@
 ![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-176fbc?style=flat-square)
 [![GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-7360ad?style=flat-square)](./LICENSE)
 
-**[下载 Windows 版](https://github.com/Grinfly/desktop-calendar-widget/releases/latest)** · [官方网站](https://www.cando.xin/) · [更新日志](https://github.com/Grinfly/desktop-calendar-widget/releases) · [问题反馈](https://github.com/Grinfly/desktop-calendar-widget/issues)
+**[下载 Windows 版](https://github.com/Grinfly/desktop-calendar-widget/releases/latest)** · [官方网站 ↗](https://www.cando.xin/) · [更新日志](https://github.com/Grinfly/desktop-calendar-widget/releases) · [问题反馈](https://github.com/Grinfly/desktop-calendar-widget/issues)
 
 </div>
 
