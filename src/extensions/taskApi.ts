@@ -1,3 +1,4 @@
+import { newTask, editTask } from "../lib/taskTimes";
 import type { AppData, LongTermTask } from "../lib/types";
 import type { ExtensionTask, TaskChange, TaskCommand, TaskPatch } from "./types";
 
@@ -17,9 +18,9 @@ export function normalizeTaskPatch(patch: TaskPatch): TaskPatch {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("任务修改无效");
   const result: TaskPatch = {};
   for (const [key, value] of Object.entries(patch)) {
-    if (key === "done") {
-      if (typeof value !== "boolean") throw new Error("完成状态应为布尔值");
-      result.done = value;
+    if (key === "done" || key === "archived") {
+      if (typeof value !== "boolean") throw new Error("完成或归档状态应为布尔值");
+      result[key] = value;
     } else if (key === "title" || key === "note" || key === "color") {
       if (typeof value !== "string") throw new Error("任务文字应为字符串");
       if (key === "title" && !value.trim()) throw new Error("任务标题不能为空");
@@ -53,12 +54,12 @@ export function applyTaskCommand(data: AppData, command: TaskCommand): AppData {
   let next: LongTermTask[];
   if (command.type === "create") {
     if (list.some((task) => task.id === id)) return data;
-    next = [...list, { id, title: command.title, done: false, note: "" }];
+    next = [...list, newTask({ id, done: false, note: "", ...command.initial, title: command.title })];
   } else {
     if (!list.some((task) => task.id === id)) return data;
     next = command.type === "remove"
       ? list.filter((task) => task.id !== id)
-      : list.map((task) => task.id === id ? { ...task, ...command.patch } : task);
+      : list.map((task) => task.id === id ? editTask(task, command.patch) : task);
   }
   return dateKey === null
     ? { ...data, longTermTasks: next }

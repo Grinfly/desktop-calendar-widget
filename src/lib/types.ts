@@ -1,4 +1,7 @@
 export interface Task {
+  createdAt?: string;
+  updatedAt?: string;
+  completedAt?: string;
   id: string;
   title: string;
   done: boolean;
@@ -16,6 +19,7 @@ export interface TaskProgress {
 
 export interface LongTermTask extends Task {
   archived?: boolean;
+  archivedAt?: string;
   reminder?: import("./reminders").Reminder;
 }
 

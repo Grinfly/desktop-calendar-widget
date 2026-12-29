@@ -31,7 +31,14 @@ function readTask(value: unknown): LongTermTask {
   const { id, title, done, note, noteImages, color, archived } = value;
   const reminder = value.reminder;
   if (reminder !== undefined && !validReminder(reminder)) throw new Error("备份中含有无效的提醒");
-  return { id, title, done, note, noteImages, color, archived, ...(reminder ? { reminder } : {}) };
+  const times: Partial<LongTermTask> = {};
+  for (const key of ["createdAt", "updatedAt", "completedAt", "archivedAt"] as const) {
+    const stamp = value[key];
+    if (stamp === undefined || (key === "completedAt" && !done) || (key === "archivedAt" && !archived)) continue;
+    if (typeof stamp !== "string" || !Number.isFinite(Date.parse(stamp))) throw new Error("备份中的待办时间无效");
+    times[key] = new Date(stamp).toISOString();
+  }
+  return { id, title, done, note, noteImages, color, archived, ...times, ...(reminder ? { reminder } : {}) };
 }
 
 export function parseTaskBackup(json: string): TaskBackup {
@@ -56,7 +63,7 @@ export function parseTaskBackup(json: string): TaskBackup {
       throw new Error("备份中含有无效的日期待办列表");
     }
     tasks[key] = entries.map((entry) => {
-      const { archived: _archived, reminder: _reminder, ...task } = readTask(entry);
+      const { archived: _archived, archivedAt: _archivedAt, reminder: _reminder, ...task } = readTask(entry);
       return task;
     });
   }

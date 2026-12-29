@@ -2,19 +2,37 @@ import { ContrastTextarea } from "./ContrastTextarea";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
 
-import { formatDayTitle } from "../lib/dates";
+import { timeLabel } from "../lib/reminders";
+import { formatDayTitle, toDateKey } from "../lib/dates";
 import {
   isTaskImage, keepLinkedNoteImages, MAX_TASK_IMAGE_BYTES, noteImageNumbers, noteWithImageLinks, removeNoteImageLink,
   splitNoteImageLinks, taskImageLink,
 } from "../lib/taskImages";
-import type { Task, TaskDetailUpdate } from "../lib/types";
+import type { LongTermTask, TaskDetailUpdate } from "../lib/types";
 
 interface TaskDetailPanelProps {
-  task: Task;
+  task: LongTermTask;
   dateKey?: string;
   subTitle?: string;
   onRename: (title: string) => void;
   onDetailsChange: (update: TaskDetailUpdate) => void;
+}
+
+function TaskTimes({ task }: { task: LongTermTask }) {
+  const rows = [
+    ["创建于", task.createdAt], ["更新于", task.updatedAt],
+    ["完成于", task.done ? task.completedAt : undefined],
+    ["归档于", task.archived ? task.archivedAt : undefined],
+  ] as const;
+  const visible = rows.flatMap(([label, stamp]) => {
+    if (!stamp || !Number.isFinite(Date.parse(stamp))) return [];
+    const date = new Date(stamp);
+    return [<div key={label}>
+      <dt>{label}</dt>
+      <dd><time dateTime={stamp} title={date.toLocaleString()}>{toDateKey(date)} {timeLabel(date.getTime())}</time></dd>
+    </div>];
+  });
+  return visible.length ? <dl className="task-times" aria-label="待办时间">{visible}</dl> : null;
 }
 
 function readImage(file: File): Promise<string> {
@@ -299,6 +317,7 @@ export function TaskDetailPanel({
           ))}
         </ul>
       )}
+      <TaskTimes task={task} />
     </section>
   );
 }

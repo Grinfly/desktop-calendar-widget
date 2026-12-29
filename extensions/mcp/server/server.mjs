@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 export function createServer(execute) {
-  const server = new McpServer({ name: "cando", version: "2.0.1" });
+  const server = new McpServer({ name: "cando", version: "2.1.0" });
 
   function register(name, description, shape, readOnlyHint = false) {
     server.registerTool(name, {
@@ -18,12 +18,18 @@ export function createServer(execute) {
   const target = { dateKey, id: z.string().min(1) };
   const title = z.string().trim().min(1).max(500);
   const details = {
+    archived: z.boolean().optional().describe("仅长期待办，true 归档，false 恢复。与完成状态独立"),
     note: z.string().max(50000).optional(),
     color: z.string().max(32).optional().describe("背景色：暖杏 peach、沙米 sand、薄荷 sage、天青 sky、雾玫 rose、淡紫 lavender、柠黄 lemon（黄色、yellow）。#RRGGBB 匹配最接近的色板颜色，空字符串恢复默认。"),
     done: z.boolean().optional(),
   };
-  register("cando_list_tasks", "查询待办。省略日期查全部，返回编辑所需的 id 和 dateKey。关键词匹配标题与备注。", {
+  register("cando_list_tasks", "查询待办。省略日期查全部，返回 id、dateKey 和已记录的 UTC 时间。关键词匹配标题与备注。", {
     dateKey: dateKey.optional(), keyword: z.string().optional(), done: details.done,
+    archived: z.boolean().optional().describe("只筛选长期待办的归档状态"),
+    timeField: z.enum(["createdAt", "updatedAt", "completedAt", "archivedAt", "lastEditedAt"]).optional()
+      .describe("创建、编辑、完成、归档或最后编辑（未编辑时取创建时间）。排除时间未知的记录。"),
+    from: z.iso.datetime({ offset: true }).optional().describe("含起点，带时区 ISO 时间，需指定 timeField"),
+    to: z.iso.datetime({ offset: true }).optional().describe("不含终点，带时区 ISO 时间，需指定 timeField"),
     id: target.id.optional(), offset: z.number().int().nonnegative().optional(),
     limit: z.number().int().min(1).max(100).optional(),
   }, true);

@@ -11,6 +11,9 @@ type Args = TaskPatch & Partial<ExtensionSettings> & {
   limit?: number;
   offset?: number;
   confirm?: boolean;
+  timeField?: "createdAt" | "updatedAt" | "completedAt" | "archivedAt" | "lastEditedAt";
+  from?: string;
+  to?: string;
 };
 
 function record({ dateKey, task }: ExtensionTask) {
@@ -53,12 +56,23 @@ export async function execute(api: ExtensionAPI, name: string, args: Args) {
     await api.settings.update(args);
     return api.settings.get();
   }
-  const { dateKey, id, ...patch } = args;
+  const { dateKey, id, timeField, from, to, ...patch } = args;
   if (name === "cando_list_tasks") {
     const { offset = 0, limit = 50, done, keyword = "" } = args;
-    const matches = api.tasks.list(dateKey).filter(({ task }) =>
-      (!id || task.id === id) && (done === undefined || task.done === done) &&
-      (task.title + "\n" + task.note).toLowerCase().includes(keyword.toLowerCase()));
+    if ((from || to) && !timeField) throw new Error("请指定 timeField");
+    const start = from ? Date.parse(from) : -Infinity;
+    const end = to ? Date.parse(to) : Infinity;
+    if (!(start < end)) throw new Error("时间范围无效");
+    const matches = api.tasks.list(dateKey).filter(({ task, dateKey: day }) => {
+      if (id && task.id !== id || done !== undefined && task.done !== done) return false;
+      if (args.archived !== undefined && (day !== null || !!task.archived !== args.archived)) return false;
+      if (timeField) {
+        const stamp = timeField === "lastEditedAt" ? task.updatedAt ?? task.createdAt : task[timeField];
+        const time = stamp ? Date.parse(stamp) : NaN;
+        if (!(time >= start && time < end)) return false;
+      }
+      return (task.title + "\n" + task.note).toLowerCase().includes(keyword.toLowerCase());
+    });
     return { total: matches.length, items: matches.slice(offset, offset + limit).map(record) };
   }
   if (patch.color !== undefined) patch.color = paletteColor(patch.color);
@@ -69,8 +83,8 @@ export async function execute(api: ExtensionAPI, name: string, args: Args) {
   };
   let key = id;
   if (name === "cando_create_task") {
-    key = api.tasks.create(dateKey, args.title!);
-    if (Object.keys(patch).length > 1) api.tasks.update(dateKey, key, patch);
+    const { title, ...initial } = patch;
+    key = api.tasks.create(dateKey, title!, initial);
   } else if (name === "cando_update_task") {
     find(id);
     if (!Object.keys(patch).length) throw new Error("请提供要修改的字段");

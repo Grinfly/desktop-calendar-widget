@@ -1,7 +1,7 @@
-import type { Task, LongTermTask, AppSettings } from "../lib/types";
+import type { LongTermTask, AppSettings } from "../lib/types";
 
 export const EXTENSION_API_VERSION = 1;
-export const EXTENSION_CAPABILITIES = ["tasks:read", "tasks:write", "mcp:stdio", "settings:read", "settings:write", "calendar:badges", "ui:panels", "ui:layers", "ui:appearance"] as const;
+export const EXTENSION_CAPABILITIES = ["tasks:read", "tasks:write", "mcp:stdio", "tasks:timestamps", "settings:read", "settings:write", "calendar:badges", "ui:panels", "ui:layers", "ui:appearance"] as const;
 export type ExtensionCapability = (typeof EXTENSION_CAPABILITIES)[number];
 
 export interface ExtensionManifest {
@@ -25,9 +25,9 @@ export interface ExtensionTask {
   task: LongTermTask;
 }
 
-export type TaskPatch = Partial<Pick<Task, "title" | "done" | "note" | "color">>;
+export type TaskPatch = Partial<Pick<LongTermTask, "title" | "done" | "note" | "color" | "archived">>;
 export type TaskCommand =
-  | { type: "create"; dateKey: string | null; id: string; title: string }
+  | { type: "create"; dateKey: string | null; id: string; title: string; initial?: TaskPatch }
   | { type: "update"; dateKey: string | null; id: string; patch: TaskPatch }
   | { type: "remove"; dateKey: string | null; id: string };
 
@@ -94,7 +94,7 @@ export interface ExtensionAPI {
   tasks: {
     flush(): Promise<void>;
     list(dateKey?: string | null): ExtensionTask[];
-    create(dateKey: string | null, title: string): string;
+    create(dateKey: string | null, title: string, initial?: Omit<TaskPatch, "title">): string;
     update(dateKey: string | null, id: string, patch: TaskPatch): void;
     remove(dateKey: string | null, id: string): void;
   };

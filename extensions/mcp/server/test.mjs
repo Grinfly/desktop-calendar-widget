@@ -91,6 +91,28 @@ test("MCP 客户端与插件工具", async t => {
     const { id, color } = await ok("create_task", { dateKey, title: "开会", note: "讨论预算", color: "黄色" });
     assert.equal(color, "lemon");
     const target = { dateKey, id };
+    const created = (await ok("list_tasks", target)).items[0];
+    assert.ok(Date.parse(created.createdAt));
+    assert.equal(created.updatedAt, undefined);
+    assert.equal((await ok("update_task", { ...target, note: "讨论预算" })).updatedAt, undefined);
+    assert.equal((await call("update_task", { ...target, createdAt: created.createdAt })).isError, true);
+    const finished = await ok("update_task", { ...target, done: true });
+    assert.ok(finished.completedAt);
+    assert.equal(finished.updatedAt, undefined);
+    const filter = { ...target, timeField: "completedAt" };
+    assert.equal((await ok("list_tasks", { ...filter, from: finished.completedAt })).total, 1);
+    assert.equal((await ok("list_tasks", { ...filter, to: finished.completedAt })).total, 0);
+    if (dateKey === null) {
+      const archived = await ok("update_task", { ...target, archived: true });
+      assert.equal(archived.completedAt, finished.completedAt);
+      assert.ok(archived.archivedAt);
+      assert.equal((await ok("list_tasks", { archived: true, timeField: "archivedAt" })).total, 1);
+      assert.equal((await ok("update_task", { ...target, archived: false })).archivedAt, undefined);
+    } else assert.equal((await call("update_task", { ...target, archived: true })).isError, true);
+    assert.equal((await ok("update_task", { ...target, done: false })).completedAt, undefined);
+    const edited = await ok("update_task", { ...target, note: "讨论预算明细" });
+    assert.equal(edited.createdAt, created.createdAt);
+    assert.ok(edited.updatedAt);
     for (const [input, expected] of [["蓝色", "sky"], ["柠黄", "lemon"], ["yellow", "lemon"],
       ["#FFFF00", "lemon"], ["#c9b03a", "lemon"], ["sage", "sage"], ["", ""]]) {
       assert.equal((await ok("update_task", { ...target, color: input })).color, expected);

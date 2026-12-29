@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { alarmJob, validReminder, resolveAlarm, type Reminder } from "../lib/reminders";
+import { editTask, newTask } from "../lib/taskTimes";
 import { applyTaskCommand } from "../extensions/taskApi";
 import type { TaskCommand } from "../extensions/types";
 import { v4 as uuidv4 } from "uuid";
@@ -215,12 +216,12 @@ export function useTasks() {
       const trimmed = title.trim();
       if (!trimmed) return;
 
-      const task: Task = {
+      const task: Task = newTask({
         id: uuidv4(),
         title: trimmed,
         done: false,
         note: "",
-      };
+      });
 
       updateData((prev) => ({
         ...prev,
@@ -240,7 +241,7 @@ export function useTasks() {
         tasks: {
           ...prev.tasks,
           [dateKey]: (prev.tasks[dateKey] ?? []).map((task) =>
-            task.id === taskId ? { ...task, done: !task.done } : task,
+            task.id === taskId ? editTask(task, { done: !task.done }) : task,
           ),
         },
       }));
@@ -273,7 +274,7 @@ export function useTasks() {
         tasks: {
           ...prev.tasks,
           [dateKey]: (prev.tasks[dateKey] ?? []).map((task) =>
-            task.id === taskId ? { ...task, title: trimmed } : task,
+            task.id === taskId ? editTask(task, { title: trimmed }) : task,
           ),
         },
       }));
@@ -288,7 +289,7 @@ export function useTasks() {
         tasks: {
           ...prev.tasks,
           [dateKey]: (prev.tasks[dateKey] ?? []).map((task) =>
-            task.id === taskId ? { ...task, color: colorId || undefined } : task,
+            task.id === taskId ? editTask(task, { color: colorId || undefined }) : task,
           ),
         },
       }));
@@ -303,7 +304,7 @@ export function useTasks() {
         tasks: {
           ...prev.tasks,
           [dateKey]: (prev.tasks[dateKey] ?? []).map((task) =>
-            task.id === taskId ? { ...task, ...update(task) } : task,
+            task.id === taskId ? editTask(task, update(task)) : task,
           ),
         },
       }));
@@ -332,7 +333,7 @@ export function useTasks() {
         const source = prev.tasks[fromDateKey] ?? [];
         if (source.length === 0) return prev;
 
-        const copied: Task[] = source.map((task) => ({
+        const copied: Task[] = source.map((task) => newTask({
           ...task,
           id: uuidv4(),
         }));
@@ -363,7 +364,7 @@ export function useTasks() {
   const setReminder = useCallback((id: string, reminder?: Reminder) => {
     updateData(prev => ({
       ...prev, longTermTasks: (prev.longTermTasks ?? []).map(task =>
-        task.id === id ? { ...task, reminder } : task),
+        task.id === id ? editTask(task, { reminder }) : task),
     }));
     void flush().catch(console.warn);
   }, [updateData, flush]);
@@ -375,7 +376,7 @@ export function useTasks() {
       if (!active) return;
       updateData(prev => ({
         ...prev, longTermTasks: (prev.longTermTasks ?? []).map(task =>
-          task.id === id ? resolveAlarm(task, at, action, Date.now()) : task),
+          task.id === id ? editTask(task, resolveAlarm(task, at, action, Date.now())) : task),
       }));
       void flush().catch(console.warn);
     });
@@ -403,12 +404,12 @@ export function useTasks() {
       const trimmed = title.trim();
       if (!trimmed) return;
 
-      const task: Task = {
+      const task: Task = newTask({
         id: uuidv4(),
         title: trimmed,
         done: false,
         note: "",
-      };
+      });
 
       updateData((prev) => ({
         ...prev,
@@ -423,7 +424,7 @@ export function useTasks() {
       updateData((prev) => ({
         ...prev,
         longTermTasks: (prev.longTermTasks ?? []).map((task) =>
-          task.id === taskId ? { ...task, done: !task.done } : task,
+          task.id === taskId ? editTask(task, { done: !task.done }) : task,
         ),
       }));
     },
@@ -447,7 +448,7 @@ export function useTasks() {
       updateData((prev) => ({
         ...prev,
         longTermTasks: (prev.longTermTasks ?? []).map((task) =>
-          task.id === taskId ? { ...task, archived: !task.archived } : task,
+          task.id === taskId ? editTask(task, { archived: !task.archived }) : task,
         ),
       }));
     },
@@ -462,7 +463,7 @@ export function useTasks() {
       updateData((prev) => ({
         ...prev,
         longTermTasks: (prev.longTermTasks ?? []).map((task) =>
-          task.id === taskId ? { ...task, title: trimmed } : task,
+          task.id === taskId ? editTask(task, { title: trimmed }) : task,
         ),
       }));
     },
@@ -474,7 +475,7 @@ export function useTasks() {
       updateData((prev) => ({
         ...prev,
         longTermTasks: (prev.longTermTasks ?? []).map((task) =>
-          task.id === taskId ? { ...task, color: colorId || undefined } : task,
+          task.id === taskId ? editTask(task, { color: colorId || undefined }) : task,
         ),
       }));
     },
@@ -486,7 +487,7 @@ export function useTasks() {
       updateData((prev) => ({
         ...prev,
         longTermTasks: (prev.longTermTasks ?? []).map((task) =>
-          task.id === taskId ? { ...task, ...update(task) } : task,
+          task.id === taskId ? editTask(task, update(task)) : task,
         ),
       }));
     },
@@ -501,14 +502,14 @@ export function useTasks() {
         );
         if (!sourceTask || sourceTask.archived) return prev;
 
-        const scheduledTask: Task = {
+        const scheduledTask: Task = newTask({
           id: uuidv4(),
           title: sourceTask.title,
           note: sourceTask.note,
           noteImages: sourceTask.noteImages,
           color: sourceTask.color,
           done: false, // 安排到具体日期时作为待做任务
-        };
+        });
 
         const nextTasks = {
           ...prev.tasks,

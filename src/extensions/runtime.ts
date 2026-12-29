@@ -172,6 +172,8 @@ export class ExtensionRuntime {
     const write = (command: TaskCommand) => {
       requireCapability("tasks:write");
       validateDateKey(command.dateKey);
+      const fields = command.type === "create" ? command.initial : command.type === "update" ? command.patch : undefined;
+      if (command.dateKey !== null && fields?.archived !== undefined) throw new Error("只有长期待办支持归档");
       if (typeof command.id !== "string" || !command.id) throw new Error("任务 ID 无效");
       this.host.writeTask(command);
     };
@@ -246,10 +248,10 @@ export class ExtensionRuntime {
           if (dateKey !== undefined) validateDateKey(dateKey);
           return structuredClone(this.host.listTasks(dateKey));
         },
-        create: (dateKey, title) => {
-          const patch = normalizeTaskPatch({ title });
+        create: (dateKey, title, initial) => {
+          const patch = normalizeTaskPatch({ ...initial, title });
           const id = crypto.randomUUID();
-          write({ type: "create", dateKey, id, title: patch.title! });
+          write({ type: "create", dateKey, id, title: patch.title!, ...(initial && { initial: patch }) });
           return id;
         },
         update: (dateKey, id, patch) => write({ type: "update", dateKey, id, patch: normalizeTaskPatch(patch) }),
