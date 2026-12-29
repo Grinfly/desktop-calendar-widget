@@ -174,7 +174,8 @@ export function localTextStyle(
       ? sum + c.weight : sum, 0);
   const crossing = unreadable > total * .01;
   const spread = quantile(.9).light - quantile(.1).light;
-  const edge = crossing || spread > .22 ? "strong" : spread > .035 ? "soft" : "none";
+  const edge = ink <= CONTRAST_MIDPOINT ? "none"
+    : crossing || spread > .22 ? "strong" : spread > .035 ? "soft" : "none";
   return { color, crossing, edge };
 }
 

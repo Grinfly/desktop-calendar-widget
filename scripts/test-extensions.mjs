@@ -539,6 +539,7 @@ test("同一条待办跨越深浅背景时统一用色，并在明暗分界轻�
   assert.equal(style(15,light.color).color,light.color);
   const dark = style(9,light.color);
   assert.notEqual(dark.color,light.color);
+  assert.equal(dark.edge, "none", "深色文字跨过背景边界也不加白边");
   assert.equal(style(17,dark.color).color,dark.color);
   assert.equal(style(32).edge,"none");
   assert.equal(style(0).edge,"none");

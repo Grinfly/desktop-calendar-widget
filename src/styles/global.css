@@ -48,24 +48,22 @@
   --field-bg: color-mix(in srgb, var(--surface) calc(var(--bg-alpha) * 100%), transparent);
 }
 
-/* Keep glyphs solid. Only the edge changes strength over busy backgrounds. */
+/* Avoid outlines on small glyphs. Only light ink needs a downward shadow. */
 @media (forced-colors: none) {
-  :root[data-auto-contrast] .widget-card [data-contrast-edge="none"] {
+  :root[data-auto-contrast] .widget-card [data-contrast-edge] {
     text-shadow: none;
   }
   :root[data-auto-contrast] .widget-card [data-contrast-edge="soft"] {
-    text-shadow: 0 0 1.5px var(--spatial-edge), 0 1px 2px var(--spatial-edge);
+    text-shadow: 0 1px 1px rgb(0 0 0 / 18%);
   }
   :root[data-auto-contrast] .widget-card [data-contrast-edge="strong"] {
-    --halo: color-mix(in srgb, var(--spatial-edge) 85%, transparent);
-    text-shadow: -1px 0 1px var(--halo), 1px 0 1px var(--halo),
-      0 -1px 1px var(--halo), 0 1px 1px var(--halo), 0 1px 3px var(--spatial-edge);
+    text-shadow: 0 1px 2px rgb(0 0 0 / 32%);
   }
   :root[data-auto-contrast] .alarm-trigger[data-spatial-contrast] {
     opacity: 1;
   }
-  :root[data-auto-contrast] :is(.alarm-trigger, .task-menu-trigger)[data-spatial-contrast] > :is(svg, .task-menu-icon) {
-    filter: drop-shadow(0 0 1px var(--spatial-edge)) drop-shadow(0 1px 1px var(--spatial-edge));
+  :root[data-auto-contrast] :is(.alarm-trigger, .task-menu-trigger):is([data-contrast-edge="soft"], [data-contrast-edge="strong"]) > :is(svg, .task-menu-icon) {
+    filter: drop-shadow(0 1px 1px rgb(0 0 0 / 28%));
   }
 }
 
