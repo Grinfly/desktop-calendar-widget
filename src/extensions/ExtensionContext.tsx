@@ -228,8 +228,10 @@ export function ExtensionProvider({ children, tasks }: {
     apply();
     if (!autoContrast) return;
 
-    const card = document.querySelector(".widget-card");
-    if (!card) return;
+    // Loading and compact views replace the card. Keep observing its stable
+    // parent so new task rows are styled even if the sampled desktop is static.
+    const root = document.getElementById("root");
+    if (!root) return;
     let previous = readWidgetContrastLayout();
     const refreshLayout = () => {
       const current = readWidgetContrastLayout();
@@ -239,26 +241,26 @@ export function ExtensionProvider({ children, tasks }: {
       apply();
     };
     const observer = new MutationObserver((records) => {
-      if (records.some((record) => record.type !== "attributes")) apply();
+      if (records.some(record => record.type !== "attributes" || record.attributeName === "class")) apply();
       else refreshLayout();
     });
     const attributes = { attributeFilter: ["style", "class"] };
     observer.observe(document.documentElement, attributes);
-    observer.observe(card, { ...attributes, childList: true, characterData: true, subtree: true });
+    observer.observe(root, { ...attributes, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver(apply);
-    resize.observe(card);
+    resize.observe(root);
     let scrollFrame = 0;
     const onScroll = () => {
       if (scrollFrame) return;
       scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; apply(); });
     };
-    card.addEventListener("scroll", onScroll, true);
-    card.addEventListener("load", apply, true);
+    root.addEventListener("scroll", onScroll, true);
+    root.addEventListener("load", apply, true);
     return () => {
       observer.disconnect();
       resize.disconnect();
-      card.removeEventListener("load", apply, true);
-      card.removeEventListener("scroll", onScroll, true);
+      root.removeEventListener("load", apply, true);
+      root.removeEventListener("scroll", onScroll, true);
       if (scrollFrame) cancelAnimationFrame(scrollFrame);
     };
   }, [value.appearance, backgroundOpacity, wallpaper, followWallpaper, backdrop, autoContrast, defaultContrast,

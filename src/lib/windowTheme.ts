@@ -86,7 +86,7 @@ export function applyWidgetAppearance(
       ? readableDefaultColor
       : (background: Rgb) => contrastingTextColor(preferred, background);
     const fallback = backdrop?.map(([, , rgb]) => rgb) ?? (wallpaper ? [wallpaper.wallpaperRgb] : []);
-    if (backdrop && (opacity < 100 || photoBackdrop)) spatial = { samples: backdrop, textColor, paletteKey: defaultContrast ? "default" : preferred };
+    if (backdrop && (opacity < 100 || photoBackdrop)) spatial = { samples: backdrop, textColor };
     const palette = (top: number, bottom: number) => {
       const samples = backdropForRegion(backdrop ?? [], top, bottom);
       const result = classifyBackdrop(samples.length > 0 ? samples : fallback, card, backdrop?.length && (opacity < 100 || photoBackdrop) ? 0 : a ?? 1);

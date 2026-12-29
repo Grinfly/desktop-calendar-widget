@@ -48,26 +48,24 @@
   --field-bg: color-mix(in srgb, var(--surface) calc(var(--bg-alpha) * 100%), transparent);
 }
 
-/* Clip one smoothly scaled foreground map to the glyphs. Keep a solid
-   fallback for missing tiles or high-contrast system themes. */
+/* Keep glyphs solid. Only the edge changes strength over busy backgrounds. */
 @media (forced-colors: none) {
-  :root[data-auto-contrast] .widget-card [data-blended-ink] {
-    background-image: var(--ink-map), linear-gradient(var(--spatial-color), var(--spatial-color));
-    background-size: var(--ink-size), 100% 100%;
-    background-position: var(--ink-origin), center;
-    background-origin: border-box;
-    background-clip: text;
-    background-repeat: no-repeat;
-    -webkit-text-fill-color: transparent;
+  :root[data-auto-contrast] .widget-card [data-contrast-edge="none"] {
+    text-shadow: none;
   }
-  [data-blended-ink] > * { -webkit-text-fill-color: currentColor; }
-  :root[data-auto-contrast] .widget-card input[data-blended-ink] {
-    caret-color: #c45528;
+  :root[data-auto-contrast] .widget-card [data-contrast-edge="soft"] {
+    text-shadow: 0 0 1.5px var(--spatial-edge), 0 1px 2px var(--spatial-edge);
   }
-  :root[data-auto-contrast] .widget-card input[data-blended-ink]::selection {
-    background-color: #21589e;
-    color: white;
-    -webkit-text-fill-color: white;
+  :root[data-auto-contrast] .widget-card [data-contrast-edge="strong"] {
+    --halo: color-mix(in srgb, var(--spatial-edge) 85%, transparent);
+    text-shadow: -1px 0 1px var(--halo), 1px 0 1px var(--halo),
+      0 -1px 1px var(--halo), 0 1px 1px var(--halo), 0 1px 3px var(--spatial-edge);
+  }
+  :root[data-auto-contrast] .alarm-trigger[data-spatial-contrast] {
+    opacity: 1;
+  }
+  :root[data-auto-contrast] :is(.alarm-trigger, .task-menu-trigger)[data-spatial-contrast] > :is(svg, .task-menu-icon) {
+    filter: drop-shadow(0 0 1px var(--spatial-edge)) drop-shadow(0 1px 1px var(--spatial-edge));
   }
 }
 
@@ -1742,39 +1740,11 @@ button {
   min-height: 80px;
   min-width: 0;
 }
-.multiline-editor > textarea, .editor-viewport > .editor-ink {
+.multiline-editor > textarea {
   white-space: pre-wrap;
   overflow-wrap: break-word;
   tab-size: 8;
 }
-.editor-viewport {
-  position: absolute;
-  inset: 1px auto auto 1px;
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
-  visibility: hidden;
-}
-.editor-viewport > .editor-ink {
-  min-height: 100%;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
-  background-color: transparent;
-}
-@media (forced-colors: none) {
-  :root[data-auto-contrast] .editor-viewport > .editor-ink[data-blended-ink] {
-    visibility: visible;
-  }
-  :root[data-auto-contrast] .multiline-editor:has(.editor-ink[data-blended-ink]) > textarea {
-    -webkit-text-fill-color: transparent;
-    caret-color: #c45528;
-  }
-  :root[data-auto-contrast] .multiline-editor:has(.editor-ink[data-blended-ink]) > textarea::selection {
-    background-color: rgb(68 129 224 / 38%);
-  }
-}
-
 .month-summary-textarea {
   flex: 1;
   min-height: 80px;

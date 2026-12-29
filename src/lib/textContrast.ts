@@ -140,6 +140,7 @@ export function localTextStyle(
   samples: readonly BackdropSample[],
   bounds: { left: number; right: number; top: number; bottom: number },
   textColor: (background: Rgb) => string,
+  previousColor?: string,
 ) {
   const cells: { weight: number; light: number; rgb: Rgb }[] = [];
   let total = 0;
@@ -153,17 +154,28 @@ export function localTextStyle(
   }
   if (!cells.length) return null;
   cells.sort((a, b) => a.light - b.light);
-  let weight = 0;
-  const median = cells.find(c => (weight += c.weight) >= total / 2)!;
-  const color = textColor(median.rgb);
+  // Use one foreground for the entire label. Keep its polarity when a
+  // boundary moves slightly across the middle of the text.
+  const quantile = (fraction: number) => {
+    let weight = 0;
+    return cells.find(c => (weight += c.weight) >= total * fraction)!;
+  };
+  const darkShare = cells.reduce((sum, c) =>
+    sum + (c.light < CONTRAST_MIDPOINT ? c.weight : 0), 0) / total;
+  const useLightInk = previousColor && darkShare >= .4 && darkShare <= .6
+    ? textEdgeColor(previousColor) === "#000"
+    : darkShare >= .5;
+  // Bias toward the harder-to-read end of the chosen background group.
+  const target = quantile(useLightInk ? darkShare * .8 : darkShare + (1 - darkShare) * .2);
+  const color = textColor(target.rgb);
   const ink = luminance(hexToRgb(color));
-  // Large editors cover hundreds of tiles. Count the combined area, not
-  // the fraction of a single tile (which can never reach 1% there).
   const unreadable = cells.reduce((sum, c) =>
     (Math.max(c.light, ink) + 0.05) / (Math.min(c.light, ink) + 0.05) < 4.5
       ? sum + c.weight : sum, 0);
-  const crossing = unreadable > total * 0.01;
-  return { color, crossing };
+  const crossing = unreadable > total * .01;
+  const spread = quantile(.9).light - quantile(.1).light;
+  const edge = crossing || spread > .22 ? "strong" : spread > .035 ? "soft" : "none";
+  return { color, crossing, edge };
 }
 
 // Each tile keeps its last reliable brightness while the window is hidden or
@@ -228,32 +240,4 @@ export function stableBackdrop() {
     if (changed) last = [...tiles.values()];
     return last;
   };
-}
-
-// Three texels per sample keep the low-contrast transition near the boundary.
-// Use the same palette as single-background labels, including custom colors.
-export const INK_WIDTH = 32 * 3;
-export const INK_HEIGHT = 24 * 3;
-export function inkMap(samples: readonly BackdropSample[], textColor: (background: Rgb) => string) {
-  const tiles: (Rgb | undefined)[] = new Array(32 * 24);
-  for (const [x, y, background] of samples) {
-    tiles[Math.floor(y * 24) * 32 + Math.floor(x * 32)] = hexToRgb(textColor(background));
-  }
-  const pixels = new Uint8ClampedArray(INK_WIDTH * INK_HEIGHT * 4);
-  tiles.forEach((color, i) => {
-    if (!color) return;
-    const col = i % 32, row = Math.floor(i / 32);
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const horizontal = col + dx >= 0 && col + dx < 32 ? tiles[i + dx] : undefined;
-        const vertical = tiles[i + dy * 32];
-        const offset = ((row * 3 + 1 + dy) * INK_WIDTH + col * 3 + 1 + dx) * 4;
-        for (let c = 0; c < 3; c++) {
-          pixels[offset + c] = color[c] * .9 + (horizontal ?? color)[c] * .05 + (vertical ?? color)[c] * .05;
-        }
-        pixels[offset + 3] = 255;
-      }
-    }
-  });
-  return pixels;
 }

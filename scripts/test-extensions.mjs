@@ -13,7 +13,7 @@ const bundled = await build({
   bundle: true, platform: "node", format: "esm", write: false,
 });
 const { calendar, groupExtensions, ExtensionRuntime, compatibilityError, applyTaskCommand, listExtensionTasks, diffTasks, typography, weather,
-  stableBackdrop, inkMap, localTextStyle, backdropForRegion, blendRgb, classifyBackdrop, classifyBackdropRows, classifyBackdropSides, contrastingTextColor, hexToRgb, luminance } =
+  stableBackdrop, localTextStyle, backdropForRegion, blendRgb, classifyBackdrop, classifyBackdropRows, classifyBackdropSides, contrastingTextColor, hexToRgb, luminance } =
   await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`);
 
 const manifest = (id, extra = {}) => ({ id, name: id, version: "1.0.0", entry: "index.js", description: "", apiVersion: 1, ...extra });
@@ -463,7 +463,7 @@ test("小字增强在浅蓝、深蓝上达到 7:1，中灰取可用的最大对�
   }
 });
 
-test("透明面板左侧窄深色区域仅影响重叠文字，跨界说明分段选色", () => {
+test("透明面板左侧窄深色区域仅影响重叠文字，跨界说明统一用色并增强边缘", () => {
   const samples = Array.from({length:32}, (_,i) =>
     [(i+.5)/32, .5, i < 6 ? [15,62,167] : [160,188,211]]);
   const style = (left,right) => localTextStyle(samples,{left,right,top:.49,bottom:.51},
@@ -529,29 +529,27 @@ test("持续的跨阈值变化最终生效，交替噪声不改变颜色", () =>
   assert.equal(filter(grid(114))[0][2][0],114);
 });
 
-test("跨色文字渐变保留两端对比度，边界有中间色", () => {
-  const samples = Array.from({length:32},(_,i) =>
-    [(i+.5)/32,.5,i < 9 ? [13,13,13] : [184,184,184]]);
-  const mask = inkMap(samples, bg => contrastingTextColor("#ffffff",bg));
-  const ink = x => mask[(37*96+x)*4];
-  assert.ok(ink(25) > ink(26) && ink(26) > ink(27) && ink(27) > ink(28));
-  assert.equal(ink(25),255);
-  assert.equal(ink(28),hexToRgb(contrastingTextColor("#ffffff",samples[9][2]))[0]);
+test("同一条待办跨越深浅背景时统一用色，并在明暗分界轻微移动时锁定", () => {
+  const bounds = {left:0,right:1,top:0,bottom:1};
+  const style = (count, previous) => localTextStyle(Array.from({length:32},(_,i) =>
+    [(i+.5)/32,.5,i<count ? [25,25,25] : [220,220,220]]), bounds,
+    bg => contrastingTextColor("#70cd82",bg), previous);
+  const light = style(18);
+  assert.equal(light.edge, "strong");
+  assert.equal(style(15,light.color).color,light.color);
+  const dark = style(9,light.color);
+  assert.notEqual(dark.color,light.color);
+  assert.equal(style(17,dark.color).color,dark.color);
+  assert.equal(style(32).edge,"none");
+  assert.equal(style(0).edge,"none");
 });
 
-test("跨背景文字与单色标签保持相同的自选色，换色后两侧同步变化", () => {
-  const samples = [[.5/32,.5/24,[13,13,13]], [1.5/32,.5/24,[184,184,184]]];
-  for (const preferred of ["#32926b","#3979da","#9460be"]) {
-    const palette = bg => contrastingTextColor(preferred,bg);
-    const mask = inkMap(samples,palette);
-    samples.forEach(([, , bg],i) => {
-      const offset = (96+3*i+1)*4;
-      const expected = hexToRgb(palette(bg));
-      assert.ok(new Set(expected).size > 1);
-      assert.deepEqual([...mask.slice(offset,offset+4)], [...expected,255]);
-    });
-    assert.equal(mask[6*4+3],0);
-  }
+test("纹理背景使用柔和边缘，纯色背景不额外描边", () => {
+  const bounds = {left:0,right:1,top:0,bottom:1};
+  const palette = bg => contrastingTextColor("#32926b",bg);
+  const sample = v => [.5,.5,[v,v,v]];
+  assert.equal(localTextStyle([sample(28),sample(78)], bounds, palette).edge,"soft");
+  assert.equal(localTextStyle([sample(235)], bounds, palette).edge,"none");
 });
 
 test("普通模式在浅色实底保留绿色色相，已清晰的选色不变", () => {

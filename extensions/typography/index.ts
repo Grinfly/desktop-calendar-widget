@@ -160,7 +160,7 @@ export function init(api: ExtensionAPI) {
       const hint = document.createElement("p");
       hint.className = "settings-hint";
       hint.style.gridColumn = "1 / -1";
-      hint.textContent = "根据背景明暗自动调整文字颜色，跨深浅区域时平滑过渡。";
+      hint.textContent = "按背景调整文字颜色，同一段文字保持同色，复杂背景下自动加描边。";
       rows.append(contrastLabel, hint);
 
       const render = () => {
