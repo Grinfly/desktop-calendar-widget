@@ -11,6 +11,9 @@ function Panel({ panel }: { panel: RegisteredPanel }) {
   useEffect(() => {
     if (container.current) return mount.current(panel, container.current);
   }, [panel]);
+  if (panel.slot === "background" || panel.slot === "overlay") {
+    return <div ref={container} className="extension-layer" aria-hidden="true" inert />;
+  }
   return (
     <section className="extension-panel" aria-label={panel.title}>
       <h3 className="extension-panel-title">{panel.title}</h3>
@@ -26,6 +29,9 @@ export function ExtensionSlot({ slot, extensionId }: {
   const { panels } = useExtensions();
   const matching = panels.filter((panel) => panel.slot === slot && (!extensionId || panel.extensionId === extensionId));
   if (!matching.length) return null;
+  if (slot === "background" || slot === "overlay") {
+    return <>{matching.map(panel => <Panel key={panel.extensionId + ":" + panel.id} panel={panel} />)}</>;
+  }
   return (
     <div className={`extension-slot extension-slot-${slot}`}>
       {matching.map((panel) => <Panel key={`${panel.extensionId}:${panel.id}`} panel={panel} />)}

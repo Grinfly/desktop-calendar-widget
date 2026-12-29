@@ -1,0 +1,16 @@
+{
+  "id": "mcp",
+  "name": "CanDo MCP",
+  "version": "1.0.0",
+  "description": "允许已配对的本机 MCP 客户端查询、修改和删除待办及调整桌面设置。",
+  "entry": "index.js",
+  "apiVersion": 1,
+  "capabilities": [
+    "tasks:read",
+    "tasks:write",
+    "settings:read",
+    "settings:write",
+    "ui:panels"
+  ],
+  "category": "automation"
+}

@@ -1,4 +1,70 @@
 import { HolidayUtil, Solar } from "lunar-javascript";
+import type { DayAtmosphere, ExtensionAPI } from "../../src/extensions/types";
+import { mountHoliday } from "./holiday";
+
+const scenes = new Map<string, DayAtmosphere>([
+  ["除夕", "eveSnow"], ["春节", "springFu"], ["元宵节", "yuanxiaoSpark"],
+  ["清明", "qingmingRain"], ["端午节", "duanwuLeaf"], ["七夕节", "qixiStars"],
+  ["中秋节", "midautumnMoon"], ["重阳节", "chongyangPetal"],
+  ["元旦节", "yuandanConfetti"], ["国庆节", "guoqingRibbon"],
+]);
+
+let showScenes = false;
+
+export function getDayAtmosphere(date: Date) {
+  if (!showScenes) return;
+  const solar = Solar.fromYmd(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  const lunar = solar.getLunar();
+  for (const name of [lunar.getJieQi(), ...lunar.getFestivals(), ...solar.getFestivals()]) {
+    const scene = scenes.get(name);
+    if (scene) return scene;
+  }
+}
+
+export function init(api: ExtensionAPI) {
+  showScenes = api.storage.get("scenes") === true;
+  api.ui.registerPanel({
+    id: "holiday", slot: "background", title: "节日背景",
+    mount: container => mountHoliday(api, container),
+  });
+  api.ui.registerPanel({
+    id: "calendar", slot: "settings", title: "日历显示",
+    mount(container) {
+      const error = document.createElement("div");
+      error.className = "settings-error";
+      error.role = "alert";
+      function toggle(text: string, read: () => boolean, write: (value: boolean) => void | Promise<void>) {
+        const label = document.createElement("label");
+        label.className = "settings-toggle";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        const sync = () => { input.checked = read(); };
+        sync();
+        input.onchange = async () => {
+          error.textContent = "";
+          input.disabled = true;
+          try { await write(input.checked); }
+          catch (cause) { error.textContent = String(cause); }
+          finally {
+            input.disabled = false;
+            if (!api.signal.aborted) sync();
+          }
+        };
+        label.append(input, text);
+        container.append(label);
+        return sync;
+      }
+      const sync = toggle("显示班休", api.calendar.badgesVisible, api.calendar.setBadgesVisible);
+      toggle("节日背景", () => showScenes, value => {
+        api.storage.set("scenes", value);
+        showScenes = value;
+        api.invalidate();
+      });
+      container.append(error);
+      return api.events.on("calendar:badges", sync);
+    },
+  });
+}
 
 const FESTIVAL_SHORT_NAMES: Record<string, string> = {
   元旦节: "元旦",

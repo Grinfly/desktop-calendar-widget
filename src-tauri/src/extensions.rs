@@ -18,6 +18,8 @@ pub struct ExtensionManifest {
     #[serde(default)]
     pub description: String,
     pub entry: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     #[serde(default, rename = "apiVersion", skip_serializing_if = "Option::is_none")]
     pub api_version: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -289,11 +291,13 @@ mod tests {
         assert!(legacy.capabilities.is_empty());
         let legacy_json = serde_json::to_value(&legacy).unwrap();
         assert!(legacy_json.get("apiVersion").is_none());
+        assert!(legacy_json.get("category").is_none());
 
-        let modern = parse_manifest(r#"{"id":"modern","name":"新扩展","entry":"index.js","apiVersion":1,"capabilities":["tasks:read","ui:panels"]}"#).unwrap();
+        let modern = parse_manifest(r#"{"id":"modern","category":"automation","name":"新扩展","entry":"index.js","apiVersion":1,"capabilities":["tasks:read","ui:panels"]}"#).unwrap();
         assert_eq!(modern.api_version, Some(1));
         let serialized = serde_json::to_value(&modern).unwrap();
         assert_eq!(serialized["apiVersion"], 1);
+        assert_eq!(serialized["category"], "automation");
         assert_eq!(serialized["capabilities"][0], "tasks:read");
         assert_eq!(parse_manifest(&serialized.to_string()).unwrap(), modern);
     }

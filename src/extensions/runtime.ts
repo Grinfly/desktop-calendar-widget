@@ -3,11 +3,14 @@ import {
   EXTENSION_API_VERSION, EXTENSION_CAPABILITIES, WIDGET_FONTS, WIDGET_FONT_STYLES, WORLD_EVENT_TYPES, asDayAtmosphere,
   type Cleanup, type ExtensionAPI, type ExtensionEvents, type ExtensionManifest,
   type ExtensionModule, type ExtensionPanel, type ExtensionTask, type JsonValue,
-  type TaskCommand, type WidgetAppearance, type WorldEvent,
+  type ExtensionSettings, type TaskCommand, type WidgetAppearance, type WorldEvent,
 } from "./types";
 
 export interface ExtensionHost {
   listTasks(dateKey?: string | null): ExtensionTask[];
+  flush(): Promise<void>;
+  readSettings(): ExtensionSettings;
+  writeSettings(patch: Partial<ExtensionSettings>): Promise<void>;
   writeTask(command: TaskCommand): void;
   getLegacyTextColor?(): string | null;
 }
@@ -201,7 +204,43 @@ export class ExtensionRuntime {
           this.storage.setItem(storageKey, JSON.stringify(data));
         },
       },
+      calendar: {
+        badgesVisible: () => {
+          requireCapability("calendar:badges");
+          return this.host.readSettings().showWorkRestBadges ?? true;
+        },
+        setBadgesVisible: async (visible) => {
+          requireCapability("calendar:badges");
+          if (typeof visible !== "boolean") throw new Error("班休开关应为布尔值");
+          await this.host.writeSettings({ showWorkRestBadges: visible });
+        },
+      },
+      settings: {
+        get: () => {
+          requireCapability("settings:read");
+          const { backgroundOpacity, showWorkRestBadges, followWallpaper, followWallpaperText, pinMode } = this.host.readSettings();
+          return { backgroundOpacity, showWorkRestBadges, followWallpaper, followWallpaperText, pinMode };
+        },
+        update: async (patch) => {
+          requireCapability("settings:write");
+          const copy = structuredClone(patch);
+          if (!copy || typeof copy !== "object" || Array.isArray(copy) || !Object.keys(copy).length) {
+            throw new Error("请提供设置字段");
+          }
+          for (const [key, value] of Object.entries(copy)) {
+            if (key === "backgroundOpacity" && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100) continue;
+            if (key === "pinMode" && (value === "floating" || value === "normal" || value === "desktop")) continue;
+            if (["showWorkRestBadges", "followWallpaper", "followWallpaperText"].includes(key) && typeof value === "boolean") continue;
+            throw new Error("不支持的设置或值无效：" + key);
+          }
+          await this.host.writeSettings(copy);
+        },
+      },
       tasks: {
+        flush: () => {
+          requireCapability("tasks:write");
+          return this.host.flush();
+        },
         list: (dateKey) => {
           requireCapability("tasks:read");
           if (dateKey !== undefined) validateDateKey(dateKey);
@@ -220,6 +259,8 @@ export class ExtensionRuntime {
         on: (name, handler) => {
           assertActive();
           if (name === "tasks:changed" || name === "task:completed") requireCapability("tasks:read");
+          if (name === "calendar:badges") requireCapability("calendar:badges");
+          if (name === "settings:changed") requireCapability("settings:read");
           let listeners = this.listeners.get(name);
           if (!listeners) this.listeners.set(name, listeners = new Set());
           const listener: Listener = { entry, handler: handler as (event: never) => void };
@@ -239,6 +280,10 @@ export class ExtensionRuntime {
         setTimeout: (callback, ms) => timer(callback, ms, false),
       },
       ui: {
+        getEnvironment: () => {
+          assertActive();
+          return structuredClone({ atmosphere: this.getDayAtmosphere(new Date()), event: this.getWorldEvent() });
+        },
         setAppearance: (appearance) => {
           requireCapability("ui:appearance");
           if (appearance === null) {
@@ -259,9 +304,9 @@ export class ExtensionRuntime {
           return this.host.getLegacyTextColor?.() ?? null;
         },
         registerPanel: (panel) => {
-          requireCapability("ui:panels");
+          requireCapability(panel.slot === "background" || panel.slot === "overlay" ? "ui:layers" : "ui:panels");
           if (!/^[a-z0-9-]+$/.test(panel.id) || !panel.title?.trim() || typeof panel.mount !== "function"
-            || !["dashboard", "settings"].includes(panel.slot)) throw new Error("扩展面板定义无效");
+            || !["dashboard", "settings", "background", "overlay"].includes(panel.slot)) throw new Error("扩展面板定义无效");
           if (entry.panels.some((item) => item.id === panel.id)) throw new Error(`面板 ID 重复：${panel.id}`);
           const registered: RegisteredPanel = { ...panel, extensionId: entry.manifest.id };
           entry.panels.push(registered);

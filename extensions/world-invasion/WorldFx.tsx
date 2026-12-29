@@ -1,10 +1,9 @@
-import { useEffect, useRef } from "react";
-import type { WorldEvent } from "../extensions/types";
-import "../styles/world-fx.css";
+/** @jsxImportSource preact */
+import { useLayoutEffect } from "preact/hooks";
+import type { WorldEvent } from "../../src/extensions/types";
 
 interface WorldFxProps {
   event: WorldEvent | undefined;
-  active?: boolean;
 }
 
 const PARTICLE_COUNTS: Record<string, number> = {
@@ -68,53 +67,45 @@ function HexagonalSnowflake({ index, total = 24 }: { index: number; total?: numb
           style={{ animationDuration: `${spinDuration}s` }}
         >
           <defs>
-            <g id={`snow-branch-${index % 3}`}>
+            <g id={`snow-branch-${index}`}>
               <line x1="12" y1="12" x2="12" y2="2.2" />
               <path d="M8.8 3.8 L12 5.8 L15.2 3.8" />
               <path d="M8.8 7.2 L12 9.2 L15.2 7.2" />
             </g>
           </defs>
-          <use href={`#snow-branch-${index % 3}`} />
-          <use href={`#snow-branch-${index % 3}`} transform="rotate(60 12 12)" />
-          <use href={`#snow-branch-${index % 3}`} transform="rotate(120 12 12)" />
-          <use href={`#snow-branch-${index % 3}`} transform="rotate(180 12 12)" />
-          <use href={`#snow-branch-${index % 3}`} transform="rotate(240 12 12)" />
-          <use href={`#snow-branch-${index % 3}`} transform="rotate(300 12 12)" />
+          <use href={`#snow-branch-${index}`} />
+          <use href={`#snow-branch-${index}`} transform="rotate(60 12 12)" />
+          <use href={`#snow-branch-${index}`} transform="rotate(120 12 12)" />
+          <use href={`#snow-branch-${index}`} transform="rotate(180 12 12)" />
+          <use href={`#snow-branch-${index}`} transform="rotate(240 12 12)" />
+          <use href={`#snow-branch-${index}`} transform="rotate(300 12 12)" />
         </svg>
       </div>
     </div>
   );
 }
 
-export function WorldFx({ event, active = true }: WorldFxProps) {
-  const shakeRef = useRef(false);
-
-  // 地震轻微震动
-  useEffect(() => {
-    if (event?.type !== "earthquake" || shakeRef.current) return;
+export function WorldFx({ event }: WorldFxProps) {
+  useLayoutEffect(() => {
+    if (event?.type !== "earthquake") return;
     const shell = document.querySelector(".widget-shell");
     if (!shell) return;
-    shakeRef.current = true;
     shell.classList.add("earthquake-shake");
-    const onEnd = () => {
-      shell.classList.remove("earthquake-shake");
-      shakeRef.current = false;
-    };
-    shell.addEventListener("animationend", onEnd, { once: true });
+    const stop = () => shell.classList.remove("earthquake-shake");
+    shell.addEventListener("animationend", stop, { once: true });
     return () => {
-      shell.removeEventListener("animationend", onEnd);
+      shell.removeEventListener("animationend", stop);
+      stop();
     };
-  }, [event]);
+  }, [event?.type, event?.expiresAt]);
 
-  // 如果没有事件，或者正在设置中，不显示干扰
-  if (!event || !active) return null;
-
+  if (!event) return null;
   const count = PARTICLE_COUNTS[event.type] ?? 0;
 
   return (
     <div
       className={`world-fx world-fx-${event.type}`}
-      style={{ "--intensity": event.intensity } as React.CSSProperties}
+      style={{ "--intensity": event.intensity }}
       aria-hidden
     >
       {event.type === "snow"

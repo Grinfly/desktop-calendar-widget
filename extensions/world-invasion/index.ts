@@ -1,3 +1,4 @@
+import { registerWorldPanels } from "./panels";
 import type { ExtensionAPI } from "../../src/extensions/types";
 
 /**
@@ -49,9 +50,7 @@ function setEvent(next: WorldEventState | undefined, source: "weather" | "earthq
   if (next) events.set(source, next);
   else events.delete(source);
   extensionApi.invalidate();
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("world-event-change", { detail: getWorldEvent() }));
-  }
+
 }
 
 function locationChanged() {
@@ -312,6 +311,7 @@ async function checkSolarFlare(): Promise<void> {
 
 export async function init(api: ExtensionAPI): Promise<void> {
   extensionApi = api;
+  registerWorldPanels(api);
   events.clear();
   locationRevision++;
   console.log("[WorldInvasion] Initializing extension for", userCity);

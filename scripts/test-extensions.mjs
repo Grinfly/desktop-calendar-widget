@@ -6,12 +6,13 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const bundled = await build({
   stdin: {
-    contents: 'export * from "./src/extensions/runtime.ts"; export * from "./src/extensions/taskApi.ts"; export * from "./src/lib/textContrast.ts"; export * as typography from "./extensions/typography/index.ts"; export * as weather from "./extensions/world-invasion/index.ts";',
+    contents: 'export * from "./src/extensions/runtime.ts"; export * from "./src/extensions/categories.ts"; export * as calendar from "./extensions/lunar/index.ts"; export * from "./src/extensions/taskApi.ts"; export * from "./src/lib/textContrast.ts"; export * as typography from "./extensions/typography/index.ts"; export * as weather from "./extensions/world-invasion/index.ts";',
     resolveDir: root,
   },
+  jsx: "automatic", loader: { ".css": "text", ".webp": "dataurl" },
   bundle: true, platform: "node", format: "esm", write: false,
 });
-const { ExtensionRuntime, compatibilityError, applyTaskCommand, listExtensionTasks, diffTasks, typography, weather,
+const { calendar, groupExtensions, ExtensionRuntime, compatibilityError, applyTaskCommand, listExtensionTasks, diffTasks, typography, weather,
   stableBackdrop, inkMap, localTextStyle, backdropForRegion, blendRgb, classifyBackdrop, classifyBackdropRows, classifyBackdropSides, contrastingTextColor, hexToRgb, luminance } =
   await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`);
 
@@ -429,7 +430,7 @@ test("切换城市后丢弃旧响应，晴天清除天气但保留独立事件",
     json:async () => url.includes("open-meteo") ? new Promise(resolve=>pending.push(resolve)) : [],
   });
   const wait = () => new Promise(resolve=>setImmediate(resolve));
-  await weather.init({signal:signal.signal, onCleanup:()=>()=>{}, invalidate(){},
+  await weather.init({ui:{registerPanel(){}}, signal:signal.signal, onCleanup:()=>()=>{}, invalidate(){},
     timers:{setInterval:fn=>timers.push(fn)}});
   await wait();
   window.dispatchEvent(new CustomEvent("world-invasion:set-city",{detail:{city:"乙",lat:12,lon:12}}));
@@ -535,5 +536,59 @@ test("跨背景文字与单色标签保持相同的自选色，换色后两侧�
       assert.deepEqual([...mask.slice(offset,offset+4)], [...expected,255]);
     });
     assert.equal(mask[6*4+3],0);
+  }
+});
+
+test("清单分组覆盖四个旧包，允许第三方声明分类并保留未知包", () => {
+  const states = ["mcp", "typography", "lunar", "world-invasion", "extra", "other"]
+    .map(id => ({ manifest: manifest(id, id === "extra" ? { category: "automation" } : {}) }));
+  const grouped = groupExtensions(states);
+  assert.deepEqual(grouped.map(g => [g.category, ...g.items.map(item => item.manifest.id)]), [
+    ["calendar", "lunar", "other"], ["appearance", "typography", "world-invasion"], ["automation", "mcp", "extra"],
+  ]);
+  assert.deepEqual(groupExtensions([]), []);
+});
+
+test("背景和特效插槽独立授权，停用后清理挂载与订阅", async t => {
+  let cleanups = 0, draws = 0;
+  const { runtime } = fixture({ layers: { init(api) {
+    assert.throws(() => api.ui.registerPanel({ slot: "settings" }), /ui:panels/);
+    for (const slot of ["overlay", "background"]) {
+      api.ui.registerPanel({ id: slot, slot, title: slot, mount() {
+        const off = api.events.on("environment:changed", () => draws++);
+        return () => { off(); cleanups++; };
+      } });
+    }
+  } }, panel: { init(api) {
+    assert.throws(() => api.ui.registerPanel({ slot: "overlay" }), /ui:layers/);
+  } } });
+  t.after(() => runtime.dispose());
+  await runtime.start([manifest("layers", { capabilities: ["ui:layers"] }), manifest("panel", { capabilities: ["ui:panels"] })]);
+  assert.ok(runtime.states.every(item => item.status === "active"));
+  const unmount = runtime.panels.map(panel => runtime.mountPanel(panel, { replaceChildren() {} }));
+  runtime.emit("environment:changed", {});
+  await runtime.setEnabled("layers", false);
+  unmount.forEach(off => off());
+  runtime.emit("environment:changed", {});
+  assert.deepEqual([cleanups, draws, runtime.panels.length], [2, 2, 0]);
+});
+
+test("农历节日背景默认关闭，开启后按日期匹配，班休权限不开放其他设置", async t => {
+  const storage = memory();
+  let api;
+  const { runtime } = fixture({ lunar: { ...calendar, init(value) { api = value; calendar.init(value); } } }, storage);
+  t.after(() => runtime.dispose());
+  await runtime.start([manifest("lunar", { capabilities: ["calendar:badges", "ui:panels", "ui:layers"] })]);
+  assert.throws(() => api.settings.get(), /settings:read/);
+  await assert.rejects(api.settings.update({ pinMode: "desktop" }), /settings:write/);
+  await assert.rejects(api.calendar.setBadgesVisible("yes"), /布尔值/);
+  assert.equal(runtime.getDayAtmosphere(new Date(2026, 1, 17)), undefined);
+  api.storage.set("scenes", true);
+  await runtime.setEnabled("lunar", false);
+  await runtime.setEnabled("lunar", true);
+  for (const [month, day, kind] of [[1,1,"yuandanConfetti"], [2,16,"eveSnow"], [2,17,"springFu"],
+    [3,3,"yuanxiaoSpark"], [4,5,"qingmingRain"], [6,19,"duanwuLeaf"], [8,19,"qixiStars"],
+    [9,25,"midautumnMoon"], [10,1,"guoqingRibbon"], [10,18,"chongyangPetal"], [12,29,undefined]]) {
+    assert.equal(runtime.getDayAtmosphere(new Date(2026, month - 1, day)), kind);
   }
 });

@@ -20,7 +20,8 @@ await build({
   target: "es2020",
   minify: true,
   charset: "utf8",
-  loader: { ".png": "dataurl", ".webp": "dataurl", ".svg": "dataurl", ".jpg": "dataurl" },
+  jsx: "automatic",
+  loader: { ".css": "text", ".png": "dataurl", ".webp": "dataurl", ".svg": "dataurl", ".jpg": "dataurl" },
 });
 
 function crc32(data) {

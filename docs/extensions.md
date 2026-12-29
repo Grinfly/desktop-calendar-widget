@@ -12,7 +12,7 @@ npm run build:extension -- sdk-example
 
 输出为 `dist-extensions/sdk-example.cando-ext`。在桌面版设置中安装。示例不会自动安装到用户程序。
 
-「文字外观」扩展可用 `npm run build:extension -- typography` 打包。安装后在「设置 → 扩展 → 文字外观」可选择文字颜色、字体和字形，也可打开「自动增强对比度」；旧版选过的文字颜色会在首次启用时沿用。
+「文字外观」扩展可用 `npm run build:extension -- typography` 打包。安装后在「设置 → 扩展 → 个性化 → 文字外观」可选择文字颜色、字体和字形，也可打开「自动增强对比度」；旧版选过的文字颜色会在首次启用时沿用。
 
 通用构建命令要求目录名与 ID 相同，manifest 的入口为 `index.js`。依赖打包到单个 ES 模块；PNG、WebP、SVG 和 JPG 导入会内联。不要在入口中保留相对模块导入或运行时相对素材地址：目前入口通过 Blob URL 加载，不提供扩展资源服务器。CSS 可在面板容器内通过样式或插件自己的构建方案提供，避免修改主程序全局样式。
 
@@ -24,9 +24,12 @@ npm run build:extension -- sdk-example
   "description": "扩展说明",
   "entry": "index.js",
   "apiVersion": 1,
+  "category": "automation",
   "capabilities": ["tasks:read", "tasks:write", "ui:panels"]
 }
 ```
+
+`category` 控制设置页分组。可选值为 `calendar`（日历增强）、`appearance`（个性化）、`automation`（AI 与自动化）。每个包仍独立安装、启停和卸载。未声明分类的旧包先按已知 ID 归类，其他包具有任务写入能力时归入自动化，其余归入日历增强。空分类自动隐藏。
 
 `version` 是插件自身版本；`apiVersion` 是宿主接口主版本。未声明 `apiVersion` 的包按旧版处理，旧函数无需改名。明确声明不受支持的版本或能力时，宿主显示不兼容状态，不执行入口代码。API 1 的新能力应保持向后兼容，破坏性接口变更需要增加 API 主版本并提供迁移适配。
 
@@ -85,7 +88,13 @@ api.tasks.remove("2026-11-13", id);
 
 修改字段仅支持 `title`、`done`、`note`、`color`。使用 `color: ""` 清除颜色。图片引用和其他字段会保留，但本版不开放图片文件管理、任务跨日期移动、长期任务归档及月报写入。
 
-命令由主程序统一更新和保存，插件不直接操作任务存储文件。命令返回表示已提交更新；React 提交后才可通过读取看到最新状态，依赖新状态时订阅 `tasks:changed`。同一事件中连续创建并更新可以按顺序提交。不存在的任务更新/删除按无操作处理。
+任务写入后可立即用 `api.tasks.list()` 读取最新内存快照。需要确认已写入磁盘时，使用 `await api.tasks.flush()`（需要 `tasks:write`）。保存失败会抛出错误，内存修改可能仍在，重试前先核对。不存在的任务更新或删除按无操作处理。
+
+## 设置与班休
+
+- `settings:read` 允许 `api.settings.get()` 和订阅 `settings:changed`。收到通知后重新获取快照。
+- `settings:write` 允许 `await api.settings.update(patch)`，支持 `backgroundOpacity`（0 至 100 的整数）、`pinMode`（floating、normal、desktop）和三个布尔值 `showWorkRestBadges`、`followWallpaper`、`followWallpaperText`。宿主校验全部字段后应用并保存。
+- 仅需班休开关的插件声明 `calendar:badges`，使用 `api.calendar.badgesVisible()`、`await api.calendar.setBadgesVisible(visible)` 和 `calendar:badges` 事件。此权限不开放其他设置。
 
 ## 事件与插件通信
 
@@ -151,11 +160,30 @@ api.ui.registerPanel({
 
 尽量复用 `var(--text)`、`var(--muted)`、`var(--border)` 以跟随主题。首页插槽限制高度并可滚动，插件需适配窄窗口。不要向宿主外部插入 DOM，也不要依赖宿主内部 class 或 React 对象。
 
+## 背景和特效图层
+
+声明 `ui:layers` 后通过 `api.ui.registerPanel` 注册 `background` 或 `overlay` 插槽，独立于普通面板权限。图层只负责装饰，容器不可交互。设置打开时两个图层都会卸载，自定义背景还会取代背景图层。插件需要在每次挂载时恢复内容，返回清理函数释放监听、动画和框架实例。
+
+```ts
+api.ui.registerPanel({
+  id: "scene", title: "背景", slot: "background",
+  mount(container) {
+    const draw = ({ atmosphere }: ExtensionEnvironment) => {
+      container.dataset.scene = atmosphere ?? "";
+    };
+    draw(api.ui.getEnvironment());
+    return api.events.on("environment:changed", draw);
+  },
+});
+```
+
+`ExtensionEnvironment` 从 SDK 类型文件导入，包含可选的 `atmosphere` 和 `event`。通过 `import css from "./style.css?inline"` 获取样式文本，把样式节点放在容器内并限定选择器范围。参考 `extensions/world-invasion/panels.tsx` 和 `extensions/lunar/holiday.ts`。
+
 ## 兼容旧提供器
 
 原有 `getDaySubLabel(date)`、`getDayBadge(date)`、`getDayAtmosphere(date)`、`getWorldEvent()` 均保留。日期信息按安装清单顺序取第一个有效值，宿主班休数据优先。世界事件取未过期且强度最高的有效事件。
 
-事件类型和节日氛围仍限定为 `src/extensions/types.ts` 定义的枚举；本次没有增加任意特效渲染接口。修改内部缓存后调用 `api.invalidate()`，宿主会更新日期显示或世界事件。旧 `world-event-change` DOM 广播继续支持。
+旧提供器的事件类型和节日氛围仍使用 `src/extensions/types.ts` 中的枚举。安装新版主程序后，需用同 ID 新包升级农历（0.2.0）和物理世界入侵（0.3.0），以使用已迁出的设置和渲染功能。旧版城市配置和班休开关沿用。修改内部缓存后调用 `api.invalidate()`，宿主会更新日期显示或世界事件。旧 `world-event-change` DOM 广播继续支持。
 
 ## 能力边界
 
@@ -173,6 +201,10 @@ npm run build
 npm run build:extension -- sdk-example
 npm run build:ext:lunar
 npm run build:ext:world-invasion
+npm run build:extension -- typography
+npm ci --prefix extensions/mcp/server
+node extensions/mcp/build.mjs
+node --test extensions/mcp/server/test.mjs
 ```
 
 原生端在配置好的 Rust/MSVC 环境运行 `cargo test --offline --lib extensions::tests`。手工检查示例的任务创建、完成进度、设置保存、停用、重新启用和重启恢复，再验证旧版农历包。

@@ -1,7 +1,7 @@
-import type { Task, LongTermTask } from "../lib/types";
+import type { Task, LongTermTask, AppSettings } from "../lib/types";
 
 export const EXTENSION_API_VERSION = 1;
-export const EXTENSION_CAPABILITIES = ["tasks:read", "tasks:write", "ui:panels", "ui:appearance"] as const;
+export const EXTENSION_CAPABILITIES = ["tasks:read", "tasks:write", "settings:read", "settings:write", "calendar:badges", "ui:panels", "ui:layers", "ui:appearance"] as const;
 export type ExtensionCapability = (typeof EXTENSION_CAPABILITIES)[number];
 
 export interface ExtensionManifest {
@@ -10,6 +10,7 @@ export interface ExtensionManifest {
   version: string;
   description: string;
   entry: string;
+  category?: "calendar" | "appearance" | "automation";
   /** 缺省为旧版扩展；新扩展应显式声明 API 主版本。 */
   apiVersion?: number;
   capabilities?: ExtensionCapability[];
@@ -37,6 +38,9 @@ export interface TaskChange {
 }
 
 export interface ExtensionEvents {
+  "settings:changed": Record<string, never>;
+  "calendar:badges": { visible: boolean };
+  "environment:changed": ExtensionEnvironment;
   "tasks:changed": { changes: TaskChange[] };
   "task:completed": ExtensionTask;
   "date:changed": { dateKey: string };
@@ -44,10 +48,15 @@ export interface ExtensionEvents {
   "extension:message": { extensionId: string; topic: string; data: JsonValue };
 }
 
+export interface ExtensionEnvironment {
+  atmosphere?: DayAtmosphere;
+  event?: WorldEvent;
+}
+
 export interface ExtensionPanel {
   id: string;
   title: string;
-  slot: "dashboard" | "settings";
+  slot: "dashboard" | "settings" | "background" | "overlay";
   /** 不依赖宿主 React 版本；卸载面板时调用返回的清理函数。 */
   mount(container: HTMLElement): void | Cleanup;
 }
@@ -62,6 +71,9 @@ export interface WidgetAppearance {
   autoContrast?: boolean;
 }
 
+export type ExtensionSettings = Pick<AppSettings,
+  "backgroundOpacity" | "showWorkRestBadges" | "followWallpaper" | "followWallpaperText" | "pinMode">;
+
 export interface ExtensionAPI {
   readonly apiVersion: typeof EXTENSION_API_VERSION;
   readonly extensionId: string;
@@ -71,7 +83,16 @@ export interface ExtensionAPI {
     set(key: string, value: JsonValue): void;
     remove(key: string): void;
   };
+  calendar: {
+    badgesVisible(): boolean;
+    setBadgesVisible(visible: boolean): Promise<void>;
+  };
+  settings: {
+    get(): ExtensionSettings;
+    update(patch: Partial<ExtensionSettings>): Promise<void>;
+  };
   tasks: {
+    flush(): Promise<void>;
     list(dateKey?: string | null): ExtensionTask[];
     create(dateKey: string | null, title: string): string;
     update(dateKey: string | null, id: string, patch: TaskPatch): void;
@@ -87,6 +108,7 @@ export interface ExtensionAPI {
     setTimeout(callback: () => void, milliseconds: number): Cleanup;
   };
   ui: {
+    getEnvironment(): ExtensionEnvironment;
     registerPanel(panel: ExtensionPanel): Cleanup;
     setAppearance(appearance: WidgetAppearance | null): void;
     /** 迁移旧版主程序的自定义文字颜色。 */

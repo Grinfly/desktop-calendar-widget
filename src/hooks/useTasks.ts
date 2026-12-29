@@ -196,13 +196,6 @@ export function useTasks() {
     [updateSettings],
   );
 
-  const setShowWorkRestBadges = useCallback(
-    (show: boolean) => {
-      updateSettings({ showWorkRestBadges: show });
-    },
-    [updateSettings],
-  );
-
   const setFollowWallpaper = useCallback(
     (follow: boolean) => {
       updateSettings({ followWallpaper: follow });
@@ -547,6 +540,7 @@ export function useTasks() {
     saveError,
     flush,
     extensionCommand,
+    snapshot: () => dataRef.current,
     importTaskBackup,
     loaded,
     currentMonth,
@@ -558,7 +552,6 @@ export function useTasks() {
     togglePinMode,
     updateSettings,
     setBackgroundOpacity,
-    setShowWorkRestBadges,
     setFollowWallpaper,
     setFollowWallpaperText,
     addTask,

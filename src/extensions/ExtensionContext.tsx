@@ -8,14 +8,14 @@ import type { useTasks } from "../hooks/useTasks";
 import { useDesktopBackdrop } from "../hooks/useDesktopBackdrop";
 import { toDateKey } from "../lib/dates";
 import { useWallpaperTheme } from "../hooks/useWallpaperTheme";
-import { applyWallpaperThemeCss, applyWidgetAppearance, readWidgetContrastLayout } from "../lib/windowTheme";
+import { applyBackgroundOpacity, setPinMode, applyWallpaperThemeCss, applyWidgetAppearance, readWidgetContrastLayout } from "../lib/windowTheme";
 import { diffTasks, listExtensionTasks } from "./taskApi";
 import {
   importExtensionModule, installExtension, listExtensions, loadWorkRestDays,
   uninstallExtension, withHostBadges,
 } from "./loader";
 import { ExtensionRuntime, type ExtensionState, type RegisteredPanel } from "./runtime";
-import type { DayAtmosphere, DayBadge, ExtensionManifest, ExtensionTask, WidgetAppearance, WorldEvent } from "./types";
+import type { DayBadge, ExtensionManifest, ExtensionTask, WidgetAppearance } from "./types";
 
 interface ExtensionContextValue {
   loaded: boolean;
@@ -26,8 +26,6 @@ interface ExtensionContextValue {
   hasDayBadges: boolean;
   getDaySubLabel: (date: Date) => string | undefined;
   getDayBadge: (date: Date) => DayBadge | undefined;
-  getDayAtmosphere: (date: Date) => DayAtmosphere | undefined;
-  worldEvent: WorldEvent | undefined;
   mountPanel: (panel: RegisteredPanel, container: HTMLElement) => () => void;
   install: () => Promise<void>;
   uninstall: (id: string) => Promise<void>;
@@ -59,7 +57,15 @@ export function ExtensionProvider({ children, tasks }: {
     if (!tasks.loaded) return;
     let active = true;
     const instance = new ExtensionRuntime({
-      listTasks: (dateKey) => listExtensionTasks(host.current.data, dateKey),
+      listTasks: (dateKey) => listExtensionTasks(host.current.snapshot(), dateKey),
+      flush: () => host.current.flush(),
+      readSettings: () => host.current.snapshot().settings,
+      writeSettings: async (patch) => {
+        if (patch.pinMode) await setPinMode(patch.pinMode);
+        host.current.updateSettings(patch);
+        if (patch.backgroundOpacity !== undefined) await applyBackgroundOpacity(patch.backgroundOpacity);
+        await host.current.flush();
+      },
       writeTask: (command) => host.current.extensionCommand(command),
       getLegacyTextColor: () => host.current.data.settings.textColor,
     }, localStorage, importExtensionModule, () => { if (active) refresh(); });
@@ -75,25 +81,12 @@ export function ExtensionProvider({ children, tasks }: {
         if (active) setLoaded(true);
       }
     })();
-    let request = 0;
-    const refreshBadges = () => {
-      const id = ++request;
-      const show = (days: Record<string, string>) => {
-        if (active && id === request && Object.keys(days).length) setHostDays(days);
-      };
-      void invoke<Record<string, string>>("cached_work_rest_days")
-        .then(show).catch(() => {})
-        .then(() => { if (active && id === request) return loadWorkRestDays().then(show); })
-        .catch(() => {});
-    };
-    refreshBadges();
     let lastDate = toDateKey(new Date());
     const tick = () => {
       const dateKey = toDateKey(new Date());
       if (dateKey !== lastDate) {
         lastDate = dateKey;
         instance.emit("date:changed", { dateKey });
-        refreshBadges();
       }
       refresh();
     };
@@ -177,19 +170,45 @@ export function ExtensionProvider({ children, tasks }: {
       hasDayBadges: runtime?.hasDayBadges ?? false,
       getDaySubLabel: runtime?.getDaySubLabel ?? none,
       getDayBadge: withHostBadges(hostDays, runtime?.getDayBadge ?? none),
-      getDayAtmosphere: runtime?.getDayAtmosphere ?? none,
-      worldEvent: runtime?.getWorldEvent(),
       mountPanel: runtime ? (panel, container) => runtime.mountPanel(panel, container) : noMount,
       install, uninstall, setEnabled, busy, error,
     };
   }, [runtime, revision, loaded, hostDays, install, uninstall, setEnabled, busy, error]);
+
+  const badgesVisible = tasks.data.settings.showWorkRestBadges ?? true;
+  useEffect(() => {
+    runtime?.emit("calendar:badges", { visible: badgesVisible });
+  }, [runtime, badgesVisible]);
+
+  const today = toDateKey(new Date());
+  useEffect(() => {
+    if (!value.hasDayBadges || !badgesVisible) return;
+    let active = true;
+    const show = (days: Record<string, string>) => {
+      if (active && Object.keys(days).length) setHostDays(days);
+    };
+    void invoke<Record<string, string>>("cached_work_rest_days")
+      .then(show).catch(() => {})
+      .then(() => { if (active) return loadWorkRestDays().then(show); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [today, value.hasDayBadges, badgesVisible]);
+
+  const atmosphere = runtime?.getDayAtmosphere(new Date());
+  const event = runtime?.getWorldEvent();
+  useEffect(() => {
+    runtime?.emit("environment:changed", { atmosphere, event });
+  }, [runtime, atmosphere, event]);
+  useEffect(() => {
+    runtime?.emit("settings:changed", {});
+  }, [runtime, tasks.data.settings]);
 
   const background = useCustomBackground(tasks);
   const backgroundOpacity = tasks.data.settings.backgroundOpacity ?? 100;
   const followWallpaper = tasks.data.settings.followWallpaper ?? true;
   const followWallpaperText = tasks.data.settings.followWallpaperText ?? false;
   const defaultContrast = value.loaded && (backgroundOpacity <= 50 || !!background.src) && !value.appearance
-    && !value.states.some(({ manifest, status }) => manifest.id === "typography" && status === "active");
+    && !value.states.some(({ manifest, status }) => manifest.capabilities?.includes("ui:appearance") && status === "active");
   const autoContrast = defaultContrast || value.appearance?.autoContrast === true;
   const transparentContrast = tasks.loaded && autoContrast && backgroundOpacity < 100;
   const wallpaper = useWallpaperTheme(tasks.loaded && (followWallpaper || transparentContrast));

@@ -24,8 +24,6 @@ import { TaskList } from "./components/TaskList";
 import { ResizeHandles } from "./components/ResizeHandles";
 import { SmallBeanButton } from "./components/SmallBeanButton";
 import { TitleBar } from "./components/TitleBar";
-import { HolidayFx } from "./components/HolidayFx";
-import { WorldFx } from "./components/WorldFx";
 import { ExtensionSlot } from "./extensions/ExtensionSlot";
 import { ExtensionProvider, useExtensions } from "./extensions/ExtensionContext";
 import "./styles/global.css";
@@ -47,7 +45,6 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     goToCalendar,
     togglePinMode,
     setBackgroundOpacity,
-    setShowWorkRestBadges,
     setFollowWallpaper,
     setFollowWallpaperText,
     addTask,
@@ -73,8 +70,6 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
     loaded: extensionsLoaded,
     getDaySubLabel,
     getDayBadge,
-    getDayAtmosphere,
-    worldEvent,
   } = extensions;
 
   const dayBadge =
@@ -318,8 +313,6 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
       onImportTaskBackup={importTaskBackup}
       backgroundOpacity={data.settings.backgroundOpacity ?? 100}
       onBackgroundOpacityChange={setBackgroundOpacity}
-      showWorkRestBadges={data.settings.showWorkRestBadges ?? true}
-      onShowWorkRestBadgesChange={setShowWorkRestBadges}
       followWallpaper={data.settings.followWallpaper ?? true}
       onFollowWallpaperChange={setFollowWallpaper}
       followWallpaperText={data.settings.followWallpaperText ?? false}
@@ -429,8 +422,8 @@ function AppShell({ tasks }: { tasks: ReturnType<typeof useTasks> }) {
           <div className="custom-wall" aria-hidden="true">
             <img src={background.src} alt="" draggable={false} style={{ opacity: background.strength / 100 }} />
           </div>
-        ) : <HolidayFx kind={getDayAtmosphere(new Date())} />}
-        <WorldFx event={worldEvent} active={!showSettings} />
+        ) : !showSettings && <ExtensionSlot slot="background" />}
+        {!showSettings && <ExtensionSlot slot="overlay" />}
         <div className="widget-body">
         {clock?.pinError && <p className="small-bean-error" role="alert">{clock.pinError}</p>}
         {smallBean.error && !showSettings && <p className="small-bean-error" role="status">{smallBean.error}</p>}
