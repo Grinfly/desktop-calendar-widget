@@ -1,7 +1,7 @@
 import type { Task, LongTermTask, AppSettings } from "../lib/types";
 
 export const EXTENSION_API_VERSION = 1;
-export const EXTENSION_CAPABILITIES = ["tasks:read", "tasks:write", "settings:read", "settings:write", "calendar:badges", "ui:panels", "ui:layers", "ui:appearance"] as const;
+export const EXTENSION_CAPABILITIES = ["tasks:read", "tasks:write", "mcp:stdio", "settings:read", "settings:write", "calendar:badges", "ui:panels", "ui:layers", "ui:appearance"] as const;
 export type ExtensionCapability = (typeof EXTENSION_CAPABILITIES)[number];
 
 export interface ExtensionManifest {

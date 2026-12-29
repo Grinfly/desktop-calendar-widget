@@ -1,5 +1,7 @@
 import type { ExtensionAPI, ExtensionTask, TaskPatch, ExtensionSettings } from "../../src/extensions/types";
-import { channel, port, validKey } from "./server/channel.mjs";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { openSession } from "./server/server.mjs";
+import { mountSetup } from "./setup";
 
 type Args = TaskPatch & Partial<ExtensionSettings> & {
   dateKey: string | null;
@@ -15,7 +17,7 @@ function record({ dateKey, task }: ExtensionTask) {
   return { dateKey, ...fields, imageCount: noteImages?.length ?? 0 };
 }
 
-async function execute(api: ExtensionAPI, name: string, args: Args) {
+export async function execute(api: ExtensionAPI, name: string, args: Args) {
   if (name === "cando_get_settings") return api.settings.get();
   if (name === "cando_update_settings") {
     await api.settings.update(args);
@@ -51,95 +53,47 @@ async function execute(api: ExtensionAPI, name: string, args: Args) {
   return result;
 }
 
-export function init(api: ExtensionAPI) {
-  let secret = api.storage.get<string>("key");
-  let socket: WebSocket | undefined;
-  let label: HTMLElement | undefined;
-  let status = "等待 MCP 客户端连接";
-  function report(text: string) {
-    status = text;
-    if (label) label.textContent = text;
-  }
-  function connect() {
-    if (socket || !validKey(secret) || api.signal.aborted) return;
-    const ws = socket = new WebSocket("ws://127.0.0.1:" + port);
-    ws.onclose = () => {
-      if (ws !== socket) return;
-      socket = undefined;
-      report("未连接，请检查客户端和配对密钥");
-    };
-    ws.onopen = () => {
-      if (ws !== socket) return ws.close();
-      channel(ws, secret, "app", () => report("已连接本机 MCP 客户端"),
-        async ({ id, name, args, expires }: { id: string; name: string; args: Args; expires: number },
-          send: (message: unknown) => void) => {
-          if (ws !== socket || api.signal.aborted) return;
-          try {
-            if (!(Date.now() < expires)) throw new Error("请求已过期");
-            send({ id, value: await execute(api, name, args) });
-          } catch (error) {
-            send({ id, error: String(error) });
-          }
-        });
-    };
-  }
-  function reset() {
-    socket?.close();
-    socket = undefined;
-    report("等待 MCP 客户端连接");
-    connect();
-  }
-  api.ui.registerPanel({
-    id: "pair", title: "MCP 本机配对", slot: "settings",
-    mount(container) {
-      label = document.createElement("div");
-      label.textContent = status;
-      label.className = "extension-status";
-      const key = document.createElement("input");
-      key.readOnly = true;
-      key.type = "password";
-      key.style.cssText = "width:100%;color:inherit;background:var(--field-bg);border:1px solid var(--border);padding:3px;border-radius:4px";
-      key.setAttribute("aria-label", "CANDO_MCP_KEY");
-      key.value = secret ?? "";
-      const copy = document.createElement("button");
-      copy.textContent = "复制密钥";
-      copy.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(key.value);
-          copy.textContent = "已复制";
-        } catch {
-          key.type = "text";
-          key.select();
-          copy.textContent = "请按 Ctrl+C";
-        }
-      };
-      const rotate = document.createElement("button");
-      function refresh() {
-        rotate.textContent = secret ? "重置密钥" : "生成密钥";
-        key.hidden = copy.hidden = !secret;
-      }
+type Frame = { id: number; line: string | null };
+
+export async function init(api: ExtensionAPI) {
+  const sessions = new Map<number, ReturnType<typeof openSession>>();
+  const channel = new Channel<Frame>();
+  let status: HTMLElement | undefined;
+  const refresh = () => {
+    if (status) status.textContent = sessions.size ? "已连接 " + sessions.size + " 个客户端" : "已就绪，等待客户端连接";
+  };
+  channel.onmessage = ({ id, line }) => {
+    if (api.signal.aborted) return;
+    if (line === null) {
+      void sessions.get(id)?.close();
+      sessions.delete(id);
       refresh();
-      rotate.onclick = () => {
-        const next = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
-        api.storage.set("key", next);
-        key.type = "password";
-        key.value = secret = next;
-        copy.textContent = "复制密钥";
-        refresh();
-        reset();
-      };
-      const actions = document.createElement("div");
-      actions.style.cssText = "display:flex;gap:6px;margin-top:6px";
-      copy.className = rotate.className = "settings-action-button";
-      actions.append(copy, rotate);
-      const hint = document.createElement("p");
-      hint.className = "settings-hint";
-      hint.textContent = "将密钥填入客户端的 CANDO_MCP_KEY。重置后旧密钥立即失效。";
-      container.append(label, hint, key, actions);
-      return () => { label = undefined; container.replaceChildren(); };
+      return;
+    }
+    let session = sessions.get(id);
+    if (!session) {
+      session = openSession(
+        (name: string, args: Args) => execute(api, name, args),
+        (reply: string) => invoke("mcp_send", { id, line: reply }),
+      );
+      sessions.set(id, session);
+      refresh();
+    }
+    void session.receive(line).catch(console.warn);
+  };
+  const [exe, id] = await invoke<[string, number]>("mcp_start", { channel });
+  if (api.signal.aborted) return invoke<void>("mcp_stop", { id });
+  api.onCleanup(() => {
+    void invoke("mcp_stop", { id }).catch(console.warn);
+    for (const session of sessions.values()) void session.close();
+    sessions.clear();
+  });
+  api.ui.registerPanel({
+    id: "setup", slot: "settings", title: "本机 MCP 服务",
+    mount(container) {
+      status = mountSetup(container, exe);
+      refresh();
+      return () => { status = undefined; };
     },
   });
-  api.timers.setInterval(connect, 2500);
-  connect();
-  return () => { socket?.close(); socket = undefined; };
 }

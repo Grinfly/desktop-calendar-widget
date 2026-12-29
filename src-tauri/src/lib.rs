@@ -1,4 +1,6 @@
 mod desktop;
+#[cfg(windows)]
+mod mcp;
 mod extensions;
 mod holidays;
 mod image_preview;
@@ -612,10 +614,27 @@ async fn latest_release_info() -> Result<(String, bool), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
+        if let Err(error) = mcp::stdio() {
+            eprintln!("CanDo MCP: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.manage(mcp::Bridge::default());
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(WindowBoundsSaver::new())
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            mcp::mcp_start,
+            #[cfg(windows)]
+            mcp::mcp_send,
+            #[cfg(windows)]
+            mcp::mcp_stop,
             load_data,
             save_data,
             background::pick_background,

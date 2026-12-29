@@ -1,11 +1,12 @@
 {
   "id": "mcp",
   "name": "CanDo MCP",
-  "version": "1.0.0",
-  "description": "允许已配对的本机 MCP 客户端查询、修改和删除待办及调整桌面设置。",
+  "version": "2.0.0",
+  "description": "通过本机 stdio 连接 AI 客户端，可读写待办和设置。无需密钥，停用即可断开。",
   "entry": "index.js",
   "apiVersion": 1,
   "capabilities": [
+    "mcp:stdio",
     "tasks:read",
     "tasks:write",
     "settings:read",

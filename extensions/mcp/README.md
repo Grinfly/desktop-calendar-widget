@@ -1,29 +1,14 @@
-# CanDo MCP
+# CanDo MCP 2.0（Windows）
 
-将运行中的 CanDo 接入本机 MCP 客户端。客户端通过 stdio 启动 Node 服务，插件主动连接 127.0.0.1 的 37651 端口。服务不直接打开日历文件。一次只运行一个客户端实例。
+## 交给 AI 配置
 
-## 安装和配对
+1. 更新到支持 --mcp 的 CanDo，在「设置 → 扩展」安装并启用 mcp.cando-ext。保持 CanDo 运行。
+2. 展开 CanDo MCP，点「复制指令」，发送给能编辑本机配置的 AI 客户端。指令包含当前程序的实际路径。
+3. 按客户端要求重载或重启，调用 cando_get_settings 验证。移动程序后请重新复制指令。
 
-1. 使用包含本目录对应宿主改动的 CanDo。旧版不支持 settings:read 和 settings:write，会拒绝加载插件。
-2. 在 CanDo 设置中安装 dist-extensions/mcp.cando-ext 并启用。展开插件的「MCP 本机配对」，生成并复制密钥。
-3. 将 dist-extensions/cando-mcp.toml 中的内容合并到 Codex 的 config.toml，替换密钥占位符。也可以在 MCP 客户端中选择 stdio，命令填 node，参数填 cando-mcp.mjs 的绝对路径，环境变量 CANDO_MCP_KEY 填复制的密钥。需要 Node.js 22 或更高版本。
-4. 重启客户端，等插件显示已连接。先尝试「查询 CanDo 中所有未完成的长期待办」。
+也可选「复制配置」获取通用 JSON，或「复制命令」查看命令行。服务名为 cando，传输为 stdio，命令为 CanDo 可执行文件的完整路径，唯一参数为 --mcp。升级时替换旧的 Node.js 启动项并移除旧密钥。无需安装 Node.js。
 
-其他支持 JSON 的客户端可参考以下配置，路径和密钥需要替换。
-
-```json
-{
-  "mcpServers": {
-    "cando": {
-      "command": "node",
-      "args": ["C:/path/to/dist-extensions/cando-mcp.mjs"],
-      "env": { "CANDO_MCP_KEY": "替换为插件生成的密钥" }
-    }
-  }
-}
-```
-
-密钥保存在本机插件存储和客户端配置中。仅授权可信客户端和插件，勿将密钥提交到仓库。重置密钥会断开旧连接，更换客户端配置后再启动。停用插件会停止连接。服务没有外网监听，配对后通过 Web Crypto 加密传输。若端口被占用，请先关闭重复的服务进程。
+宿主使用 Windows 本机命名管道，检查会话和程序路径，不监听网络端口。插件启用时，本机同一会话内能启动该程序的应用可以通过它读写待办和部分设置。仅在可信环境中启用，用完可以停用插件。
 
 ## 工具
 
@@ -49,4 +34,4 @@ node --test extensions/mcp/server/test.mjs
 npm run test:extensions
 ```
 
-构建脚本生成插件、独立服务和带本机路径的配置模板。测试会临时使用上述端口，通过 SDK 客户端和内存宿主验证连接与读写，不接触个人日历。设置 CANDO_TEST_SERVER 为打包脚本的绝对路径可以测试构建产物。桌面宿主另按主项目流程构建。
+构建产物为 dist-extensions/mcp.cando-ext。默认测试使用内存数据。将 CANDO_TEST_EXE 设为运行中的 CanDo 可执行文件绝对路径，可额外通过 stdio 列出工具并只读查询设置。
