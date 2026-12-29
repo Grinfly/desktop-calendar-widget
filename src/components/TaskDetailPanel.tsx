@@ -19,6 +19,25 @@ interface TaskDetailPanelProps {
 }
 
 function TaskTimes({ task }: { task: LongTermTask }) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function dismiss(event: Event) {
+      const panel = disclosure.current;
+      if (panel?.open && !panel.contains(event.target as Node)) panel.open = false;
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, []);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const rows = [
     ["创建于", task.createdAt], ["更新于", task.updatedAt],
     ["完成于", task.done ? task.completedAt : undefined],
@@ -27,12 +46,48 @@ function TaskTimes({ task }: { task: LongTermTask }) {
   const visible = rows.flatMap(([label, stamp]) => {
     if (!stamp || !Number.isFinite(Date.parse(stamp))) return [];
     const date = new Date(stamp);
-    return [<div key={label}>
-      <dt>{label}</dt>
-      <dd><time dateTime={stamp} title={date.toLocaleString()}>{toDateKey(date)} {timeLabel(date.getTime())}</time></dd>
-    </div>];
+    return [{ label, stamp, date }];
   });
-  return visible.length ? <dl className="task-times" aria-label="待办时间">{visible}</dl> : null;
+  if (!visible.length) return null;
+
+  const primary = visible.filter(({ label }) => label === "创建于" || label === "更新于");
+  const summary = (primary.length ? primary : visible).map(({ label, date }) => {
+    const minutes = Math.floor((now - date.getTime()) / 60000);
+    let text = date.getFullYear() === new Date(now).getFullYear()
+      ? (date.getMonth() + 1) + "月" + date.getDate() + "日"
+      : toDateKey(date);
+    if (label === "更新于" && minutes >= 0 && minutes < 1440) {
+      text = minutes < 1 ? "刚刚" : minutes < 60 ? minutes + "分钟前" : Math.floor(minutes / 60) + "小时前";
+    }
+    return text + label.slice(0, -1);
+  }).join(" · ");
+
+  return (
+    <details className="task-times" key={task.id} ref={disclosure}
+      onKeyDown={event => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.stopPropagation();
+          event.currentTarget.open = false;
+        }
+      }}
+    >
+      <summary>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <span>{summary}</span>
+      </summary>
+      <dl aria-label="待办时间">
+        {visible.sort((a, b) => a.date.getTime() - b.date.getTime()).map(({ label, stamp, date }) => (
+          <div key={label}>
+            <dt>{label.slice(0, -1)}</dt>
+            <dd><time dateTime={stamp} title={date.toLocaleString()}><span>{date.getFullYear() !== new Date(now).getFullYear() && date.getFullYear() + "年"}{date.getMonth() + 1}月{date.getDate()}日</span> {timeLabel(date.getTime())}</time></dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
 }
 
 function readImage(file: File): Promise<string> {

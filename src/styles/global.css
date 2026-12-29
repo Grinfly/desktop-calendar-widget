@@ -1695,24 +1695,115 @@ button {
 }
 
 .task-times {
-  margin: 0;
-  padding: 7px 2px 0;
-  border-top: 1px solid var(--border);
+  position: relative;
+  flex: none;
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.65;
+  line-height: 1.7;
   font-variant-numeric: tabular-nums;
 }
 
-.task-times > div {
+.task-times summary {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 12px;
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  cursor: pointer;
+  list-style: none;
+  opacity: .76;
+}
+
+.task-times[open] summary,
+.task-times summary:hover,
+.task-times summary:focus-visible {
+  opacity: 1;
+  color: var(--text);
+}
+
+.task-times summary span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.task-times summary::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: -3px 4px 0 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.task-times[open] summary::after {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+
+.task-times dl {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 5px);
+  right: 5px;
+  max-width: calc(100% - 10px);
+  margin: 0;
+  padding: 9px 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 3px 18px rgba(28, 26, 23, .14);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+
+.task-times dl > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-left: 16px;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.task-times dl > div:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  height: 100%;
+  width: 1px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.task-times dt::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 38%, var(--surface));
+  box-shadow: 0 0 0 3px var(--surface);
+}
+
+.task-times dl > div:last-child dt::before {
+  background: var(--accent);
 }
 
 .task-times dd {
-  margin: 0;
+  margin: 0 0 0 auto;
+}
+
+.task-times time span {
+  margin-right: 6px;
+  opacity: .76;
 }
 
 .month-summary-panel {
