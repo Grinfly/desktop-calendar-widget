@@ -87,8 +87,15 @@ test("MCP 客户端与插件工具", async t => {
   assert.equal((await call("update_settings", { position: {} })).isError, true);
   assert.equal((await call("create_task", { dateKey: "2026-02-30", title: "错" })).isError, true);
   for (const dateKey of [null, "2026-12-30"]) {
-    const { id } = await ok("create_task", { dateKey, title: "开会", note: "讨论预算" });
+    assert.equal((await call("create_task", { dateKey, title: "错误颜色", color: "#abc" })).isError, true);
+    const { id, color } = await ok("create_task", { dateKey, title: "开会", note: "讨论预算", color: "黄色" });
+    assert.equal(color, "lemon");
     const target = { dateKey, id };
+    for (const [input, expected] of [["蓝色", "sky"], ["柠黄", "lemon"], ["yellow", "lemon"],
+      ["#FFFF00", "lemon"], ["#c9b03a", "lemon"], ["sage", "sage"], ["", ""]]) {
+      assert.equal((await ok("update_task", { ...target, color: input })).color, expected);
+    }
+    assert.equal((await call("update_task", { ...target, color: "unknown" })).isError, true);
     assert.equal((await ok("update_task", { ...target, done: true, title: "周会" })).done, true);
     assert.equal((await ok("list_tasks", { dateKey, done: true, keyword: "预算" })).items[0].title, "周会");
     assert.equal((await call("delete_task", target)).isError, true);

@@ -1,3 +1,4 @@
+import { TASK_COLORS } from "../../src/lib/taskColors";
 import type { ExtensionAPI, ExtensionTask, TaskPatch, ExtensionSettings } from "../../src/extensions/types";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { openSession } from "./server/server.mjs";
@@ -17,6 +18,35 @@ function record({ dateKey, task }: ExtensionTask) {
   return { dateKey, ...fields, imageCount: noteImages?.length ?? 0 };
 }
 
+const aliases = new Map([
+  ["yellow", "lemon"], ["黄", "lemon"], ["黄色", "lemon"], ["柠檬黄", "lemon"],
+  ["橙色", "peach"], ["米色", "sand"], ["绿色", "sage"], ["蓝色", "sky"],
+  ["粉色", "rose"], ["红色", "rose"], ["紫色", "lavender"], ["default", ""],
+]);
+
+function paletteColor(input: string): string {
+  const value = input.trim().toLowerCase();
+  const id = aliases.get(value) ?? value;
+  const exact = TASK_COLORS.find(color => color.id === id || color.label === id);
+  if (exact) return exact.id;
+  if (!/^#[0-9a-f]{6}$/.test(value)) throw new Error("颜色无效，请使用内置色名、色板 ID 或 #RRGGBB");
+
+  // Older clients send RGB. Store the closest native swatch, never a raw hex string.
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const target = rgb(value);
+  let closest = "";
+  let best = Infinity;
+  for (const { id, dot } of TASK_COLORS) {
+    if (!id) continue;
+    const distance = rgb(dot).reduce((sum, channel, i) => sum + (channel - target[i]) ** 2, 0);
+    if (distance < best) {
+      closest = id;
+      best = distance;
+    }
+  }
+  return closest;
+}
+
 export async function execute(api: ExtensionAPI, name: string, args: Args) {
   if (name === "cando_get_settings") return api.settings.get();
   if (name === "cando_update_settings") {
@@ -31,6 +61,7 @@ export async function execute(api: ExtensionAPI, name: string, args: Args) {
       (task.title + "\n" + task.note).toLowerCase().includes(keyword.toLowerCase()));
     return { total: matches.length, items: matches.slice(offset, offset + limit).map(record) };
   }
+  if (patch.color !== undefined) patch.color = paletteColor(patch.color);
   const find = (key: string) => {
     const item = api.tasks.list(dateKey).find(entry => entry.task.id === key);
     if (!item) throw new Error("未找到待办，请核对日期和 ID");

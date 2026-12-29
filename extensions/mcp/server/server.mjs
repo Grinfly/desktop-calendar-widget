@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 export function createServer(execute) {
-  const server = new McpServer({ name: "cando", version: "2.0.0" });
+  const server = new McpServer({ name: "cando", version: "2.0.1" });
 
   function register(name, description, shape, readOnlyHint = false) {
     server.registerTool(name, {
@@ -19,7 +19,7 @@ export function createServer(execute) {
   const title = z.string().trim().min(1).max(500);
   const details = {
     note: z.string().max(50000).optional(),
-    color: z.string().regex(/^(#[0-9a-fA-F]{6})?$/).optional().describe("六位十六进制颜色，空字符串清除"),
+    color: z.string().max(32).optional().describe("背景色：暖杏 peach、沙米 sand、薄荷 sage、天青 sky、雾玫 rose、淡紫 lavender、柠黄 lemon（黄色、yellow）。#RRGGBB 匹配最接近的色板颜色，空字符串恢复默认。"),
     done: z.boolean().optional(),
   };
   register("cando_list_tasks", "查询待办。省略日期查全部，返回编辑所需的 id 和 dateKey。关键词匹配标题与备注。", {
