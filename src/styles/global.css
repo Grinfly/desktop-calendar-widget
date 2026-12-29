@@ -1135,6 +1135,52 @@ button {
   color: var(--custom-text, #a34a3a);
 }
 
+.settings-ext-toolbar {
+  flex-wrap: wrap;
+}
+
+.settings-ext-toolbar [aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.extension-catalog {
+  display: grid;
+  scroll-margin-block: 34px 8px;
+  gap: 8px;
+  padding: 10px;
+  background: var(--field-bg);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.extension-catalog article {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.extension-catalog article > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+
+.extension-catalog article span,
+.extension-catalog article p {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.extension-catalog article span:last-child {
+  margin-left: auto;
+}
+
+.extension-catalog article p {
+  margin: 3px 0 0;
+  line-height: 1.5;
+}
+
 .settings-ext-list {
   list-style: none;
   margin: 0;

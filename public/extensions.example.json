@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "id": "mcp",
+      "name": "CanDo MCP",
+      "version": "2.1.0",
+      "description": "通过本机 stdio 连接 AI 客户端，可读写待办和设置。无需密钥，停用即可断开。"
+    },
+    {
+      "id": "lunar",
+      "name": "农历",
+      "version": "0.2.0",
+      "description": "日期下方显示农历、节气、节日和调休班休"
+    },
+    {
+      "id": "typography",
+      "name": "文字外观",
+      "version": "1.1.13",
+      "description": "自定义日历、待办和设置的文字颜色、字体和字形。"
+    },
+    {
+      "id": "world-invasion",
+      "name": "物理世界入侵",
+      "version": "0.3.0",
+      "description": "实时监测地震、太阳耀斑、极端天气，将物理世界事件渲染为桌面视觉特效"
+    }
+  ]
+}

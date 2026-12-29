@@ -226,7 +226,7 @@ pub fn install_extension(window: tauri::WebviewWindow) -> Result<Option<Extensio
     let _ = window.set_always_on_top(false);
 
     let picked = rfd::FileDialog::new()
-        .set_title("安装扩展")
+        .set_title("本地安装")
         .add_filter("蚕豆扩展", &["cando-ext", "zip"])
         .pick_file();
 

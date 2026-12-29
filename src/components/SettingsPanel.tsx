@@ -1,6 +1,7 @@
 import { BackgroundSettings } from "./CustomBackground";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { ExtensionCatalog } from "./ExtensionCatalog";
 import { ExtensionSlot } from "../extensions/ExtensionSlot";
 import { useExtensions } from "../extensions/ExtensionContext";
 import { exportTaskBackup, importTaskBackup, type TaskBackup } from "../lib/taskBackup";
@@ -43,6 +44,7 @@ export function SettingsPanel({
   const { manifests, states, install, uninstall, setEnabled, busy, error, appearance } = useExtensions();
   const hasCustomTextColor = appearance?.color != null || appearance?.autoContrast === true;
   const [expandedExtensionId, setExpandedExtensionId] = useState<string | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [category, setCategory] = useState("");
   const groups = groupExtensions(states);
   const visibleExtensions = groups.find(group => group.category === category)?.items ?? states;
@@ -208,7 +210,7 @@ export function SettingsPanel({
       </div>
 
       <div className="settings-section">
-        <div className="settings-section-header">
+        <div className="settings-section-header settings-ext-toolbar">
           <div className="settings-toggle-row">
             <h3 className="settings-label">扩展</h3>
             {groups.length > 1 && (
@@ -222,14 +224,18 @@ export function SettingsPanel({
               </select>
             )}
           </div>
-          <button
-            type="button"
-            className="settings-action-button"
-            disabled={busy}
-            onClick={() => void install()}
-          >
-            安装扩展…
-          </button>
+          <div className="settings-ext-actions">
+            <button type="button" className="settings-action-button" disabled={busy} onClick={() => void install()}>
+              本地安装
+            </button>
+            <button type="button" className="settings-action-button" aria-expanded={catalogOpen}
+              aria-controls="extension-catalog" onClick={() => setCatalogOpen(open => !open)}>
+              扩展列表
+            </button>
+          </div>
+        </div>
+        <div id="extension-catalog" hidden={!catalogOpen}>
+          {catalogOpen && <ExtensionCatalog installed={manifests} />}
         </div>
         {manifests.length === 0 ? (
           <p className="settings-hint">
