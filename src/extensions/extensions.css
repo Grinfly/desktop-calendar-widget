@@ -3,49 +3,22 @@
   pointer-events: none;
 }
 
-.settings-ext-group {
-  border-top: 1px solid var(--border);
-  min-width: 0;
-}
-
-.settings-ext-group summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 3px;
+.settings-ext-filter {
+  field-sizing: content;
+  border: 0;
+  padding: 2px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
   cursor: pointer;
-  list-style: none;
-  font-size: 12px;
   -webkit-app-region: no-drag;
 }
 
-.settings-ext-group summary span { flex: none; }
-.settings-ext-group summary small {
-  flex: 1;
-  min-width: 0;
-  text-align: right;
-  color: var(--muted);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.settings-ext-filter option {
+  color: CanvasText;
+  background: Canvas;
 }
-
-.settings-ext-group summary::after {
-  content: "";
-  flex: none;
-  width: 5px;
-  height: 5px;
-  margin-right: 2px;
-  border: solid currentColor;
-  border-width: 0 1px 1px 0;
-  transform: rotate(-45deg);
-}
-
-.settings-ext-group[open] summary::after { transform: rotate(45deg); }
-.settings-ext-group[open] summary small { visibility: hidden; }
-.settings-ext-group summary:focus-visible { outline: 1px solid currentColor; }
-.settings-ext-group .settings-ext-list { padding-bottom: 6px; }
 
 .extension-slot {
   min-width: 0;

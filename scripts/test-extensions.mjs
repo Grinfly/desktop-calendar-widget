@@ -539,6 +539,16 @@ test("跨背景文字与单色标签保持相同的自选色，换色后两侧�
   }
 });
 
+test("普通模式在浅色实底保留绿色色相，已清晰的选色不变", () => {
+  const card = [230, 230, 224];
+  const color = contrastingTextColor("#73cd82", card, 4.5);
+  const rgb = hexToRgb(color);
+  assert.ok(rgb[1] > rgb[0] && rgb[1] > rgb[2]);
+  assert.ok((luminance(card) + 0.05) / (luminance(rgb) + 0.05) >= 4.5);
+  assert.equal(contrastingTextColor("#275634", card, 4.5), "#275634");
+  assert.notEqual(color, contrastingTextColor("#73cd82", card));
+});
+
 test("清单分组覆盖四个旧包，允许第三方声明分类并保留未知包", () => {
   const states = ["mcp", "typography", "lunar", "world-invasion", "extra", "other"]
     .map(id => ({ manifest: manifest(id, id === "extra" ? { category: "automation" } : {}) }));

@@ -105,7 +105,7 @@ export function classifyBackdrop(samples: readonly Rgb[], card: Rgb, alpha: numb
   return { background, mixed: true };
 }
 
-export function contrastingTextColor(preferred: string, background: Rgb): string {
+export function contrastingTextColor(preferred: string, background: Rgb, ratio = 7): string {
   const bg = luminance(background);
   const contrast = (rgb: Rgb) => {
     const fg = luminance(rgb);
@@ -113,7 +113,7 @@ export function contrastingTextColor(preferred: string, background: Rgb): string
   };
   const original = hexToRgb(preferred);
   // Aim for 7:1 on small text. Mid-tone backgrounds may need pure black or white.
-  const targetRatio = Math.min(7, Math.max((bg + 0.05) / 0.05, 1.05 / (bg + 0.05)));
+  const targetRatio = Math.min(ratio, Math.max((bg + 0.05) / 0.05, 1.05 / (bg + 0.05)));
   if (contrast(original) >= targetRatio) return preferred;
 
   const near = (target: Rgb) => {

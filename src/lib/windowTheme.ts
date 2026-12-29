@@ -27,7 +27,7 @@ export function applyBackgroundOpacityCss(opacity: number) {
   root.toggleAttribute("data-low-opacity", alpha <= 0.5);
 }
 
-function applyTextColor(color: string | null) {
+function applyTextColor(color: string | null, autoContrast: boolean) {
   const root = document.documentElement;
   root.toggleAttribute("data-custom-text", color !== null);
   if (color === null) {
@@ -37,7 +37,9 @@ function applyTextColor(color: string | null) {
   }
 
   root.style.setProperty("--custom-text", color);
-  root.style.setProperty("--text-edge", textEdgeColor(color));
+  // Manual text colors must not switch the input and menu surfaces to dark mode.
+  if (autoContrast) root.style.setProperty("--text-edge", textEdgeColor(color));
+  else root.style.removeProperty("--text-edge");
 }
 
 export function readWidgetContrastLayout() {
@@ -100,8 +102,15 @@ export function applyWidgetAppearance(
       root.style.setProperty(`--${region}-contrast-edge`, edge);
     }
   }
+  if (!autoContrast && color && opacity === 100) {
+    // Only correct low-contrast ink on a known solid card. Keep the saved swatch intact.
+    const paint = readWidgetContrastLayout().paint.match(/[\d.]+/g)?.map(Number);
+    if (paint && paint.length >= 3 && (paint[3] ?? 1) === 1) {
+      color = contrastingTextColor(color, [paint[0], paint[1], paint[2]], 4.5);
+    }
+  }
   root.toggleAttribute("data-auto-contrast", autoContrast);
-  applyTextColor(color);
+  applyTextColor(color, autoContrast);
   const style = root.style;
   const font = FONT_STACKS[appearance?.font ?? "default"];
   if (font) style.setProperty("--custom-font", font);

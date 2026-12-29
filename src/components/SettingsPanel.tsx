@@ -43,6 +43,9 @@ export function SettingsPanel({
   const { manifests, states, install, uninstall, setEnabled, busy, error, appearance } = useExtensions();
   const hasCustomTextColor = appearance?.color != null || appearance?.autoContrast === true;
   const [expandedExtensionId, setExpandedExtensionId] = useState<string | null>(null);
+  const [category, setCategory] = useState("");
+  const groups = groupExtensions(states);
+  const visibleExtensions = groups.find(group => group.category === category)?.items ?? states;
   const expandedExtension = useRef<HTMLLIElement>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupStatus, setBackupStatus] = useState<{ text: string; error?: boolean } | null>(null);
@@ -206,7 +209,19 @@ export function SettingsPanel({
 
       <div className="settings-section">
         <div className="settings-section-header">
-          <h3 className="settings-label">扩展</h3>
+          <div className="settings-toggle-row">
+            <h3 className="settings-label">扩展</h3>
+            {groups.length > 1 && (
+              <select className="settings-ext-filter" aria-label="扩展分类" value={category}
+                onChange={event => {
+                  setCategory(event.target.value);
+                  setExpandedExtensionId(null);
+                }}>
+                <option value="">全部</option>
+                {groups.map(group => <option key={group.category} value={group.category}>{group.title}</option>)}
+              </select>
+            )}
+          </div>
           <button
             type="button"
             className="settings-action-button"
@@ -221,79 +236,69 @@ export function SettingsPanel({
             尚未安装扩展。请选取 .cando-ext 文件安装。
           </p>
         ) : (
-          groupExtensions(states).map(({ category, title, items }) => (
-            <details className="settings-ext-group" key={category} onToggle={e => {
-              if (!e.currentTarget.open && items.some(item => item.manifest.id === expandedExtensionId)) setExpandedExtensionId(null);
-            }}>
-              <summary>
-                <span>{title}</span>
-                <small>{items.map(item => item.manifest.name).join("、")}</small>
-              </summary>
-              <ul className="settings-ext-list">
-                {items.map(({ manifest, status, error: extensionError }) => {
-                  const expanded = expandedExtensionId === manifest.id;
-                  const hint = upgradeHint(manifest);
-                  const detailsId = "settings-extension-" + manifest.id;
-                  return (
-                    <li
-                      key={manifest.id}
-                      ref={expanded ? expandedExtension : null}
-                      className={expanded ? "settings-ext-item is-expanded" : "settings-ext-item"}
+          <ul className="settings-ext-list">
+            {visibleExtensions.map(({ manifest, status, error: extensionError }) => {
+              const expanded = expandedExtensionId === manifest.id;
+              const hint = upgradeHint(manifest);
+              const detailsId = "settings-extension-" + manifest.id;
+              return (
+                <li
+                  key={manifest.id}
+                  ref={expanded ? expandedExtension : null}
+                  className={expanded ? "settings-ext-item is-expanded" : "settings-ext-item"}
+                >
+                  <div className="settings-ext-header">
+                    <button
+                      type="button"
+                      className="settings-ext-trigger"
+                      aria-expanded={expanded}
+                      aria-controls={detailsId}
+                      onClick={() => setExpandedExtensionId((current) => current === manifest.id ? null : manifest.id)}
                     >
-                      <div className="settings-ext-header">
+                      <span>{manifest.name}</span>
+                    </button>
+                    {expanded && manifest.description && (
+                      <Tooltip content={manifest.description} wrap>
+                        <span className="settings-ext-info" role="img" tabIndex={0}>?</span>
+                      </Tooltip>
+                    )}
+                  </div>
+                  <div id={detailsId} className="settings-ext-details" hidden={!expanded}>
+                    <div className="settings-ext-row">
+                      <p className={extensionError ? "settings-error" : "extension-status"} role="status">
+                        {extensionError ?? ({ active: "已启用", disabled: "已停用", loading: "加载中…", error: "加载失败", incompatible: "版本不兼容" }[status])}
+                      </p>
+                      <div className="settings-ext-actions">
                         <button
                           type="button"
-                          className="settings-ext-trigger"
-                          aria-expanded={expanded}
-                          aria-controls={detailsId}
-                          onClick={() => setExpandedExtensionId((current) => current === manifest.id ? null : manifest.id)}
+                          className="settings-action-button"
+                          disabled={busy || status === "incompatible" || status === "loading"}
+                          onClick={() => void setEnabled(manifest.id, status !== "active")}
                         >
-                          <span>{manifest.name}</span>
+                          {status === "active" ? "停用" : status === "error" ? "重试" : "启用"}
                         </button>
-                        {expanded && manifest.description && (
-                          <Tooltip content={manifest.description} wrap>
-                            <span className="settings-ext-info" role="img" tabIndex={0}>?</span>
-                          </Tooltip>
-                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="settings-action-button danger"
+                          onClick={() =>
+                            setPendingUninstall({
+                              id: manifest.id,
+                              name: manifest.name,
+                            })
+                          }
+                        >
+                          卸载
+                        </button>
                       </div>
-                      <div id={detailsId} className="settings-ext-details" hidden={!expanded}>
-                        <div className="settings-ext-row">
-                          <p className={extensionError ? "settings-error" : "extension-status"} role="status">
-                            {extensionError ?? ({ active: "已启用", disabled: "已停用", loading: "加载中…", error: "加载失败", incompatible: "版本不兼容" }[status])}
-                          </p>
-                          <div className="settings-ext-actions">
-                            <button
-                              type="button"
-                              className="settings-action-button"
-                              disabled={busy || status === "incompatible" || status === "loading"}
-                              onClick={() => void setEnabled(manifest.id, status !== "active")}
-                            >
-                              {status === "active" ? "停用" : status === "error" ? "重试" : "启用"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              className="settings-action-button danger"
-                              onClick={() =>
-                                setPendingUninstall({
-                                  id: manifest.id,
-                                  name: manifest.name,
-                                })
-                              }
-                            >
-                              卸载
-                            </button>
-                          </div>
-                        </div>
-                        {hint && <p className="settings-hint">{hint}</p>}
-                        {expanded && <ExtensionSlot slot="settings" extensionId={manifest.id} />}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
-          ))
+                    </div>
+                    {hint && <p className="settings-hint">{hint}</p>}
+                    {expanded && <ExtensionSlot slot="settings" extensionId={manifest.id} />}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
         {error ? <p className="settings-error">{error}</p> : null}
       </div>
