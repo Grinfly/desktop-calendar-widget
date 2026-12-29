@@ -245,8 +245,30 @@ fn tile_gray(pixels: &mut [u8]) -> u8 {
     *pixels.select_nth_unstable(middle).1
 }
 
+// For a fully covered tile use only original nearby samples. Never propagate
+// an estimate across a large gap or substitute the foreground itself.
+#[cfg(any(windows, test))]
+fn background_gray(tiles: &[Option<u8>; 768], key: usize) -> Option<u8> {
+    if let Some(gray) = tiles[key] { return Some(gray); }
+    let (x, y) = (key % 32, key / 32);
+    for radius in 1..=3 {
+        let mut sum = 0u32;
+        let mut count = 0;
+        for row in y.saturating_sub(radius)..=(y + radius).min(23) {
+            for col in x.saturating_sub(radius)..=(x + radius).min(31) {
+                if let Some(gray) = tiles[row * 32 + col] {
+                    sum += u32::from(gray);
+                    count += 1;
+                }
+            }
+        }
+        if count > 0 { return Some((sum / count) as u8); }
+    }
+    None
+}
+
 #[tauri::command]
-pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow) -> Option<Vec<(f64, f64, [u8; 3])>> {
+pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow, mask: Vec<u16>) -> Option<Vec<(f64, f64, [u8; 3])>> {
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::{HWND, POINT, RECT};
@@ -269,7 +291,9 @@ pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow) -> Option<Vec
         if width < 80 || height < 120 || width > 4096 || height > 4096 {
             return None;
         }
-        let mut samples = Vec::with_capacity(32 * 24);
+        if mask.len() != 32 * 24 { return None; }
+        let mut tiles = [None; 32 * 24];
+        let mut visible = [false; 32 * 24];
         // Copy only the composited widget area once. GetPixel then reads a memory DC,
         // avoiding a desktop round trip for each sample. Never persist the bitmap.
         unsafe {
@@ -293,10 +317,13 @@ pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow) -> Option<Vec
                                 if GetAncestor(WindowFromPoint(center), GA_ROOT) != hwnd {
                                     continue;
                                 }
+                                let key = (row * 32 + col) as usize;
+                                visible[key] = true;
                                 let mut values = [0u8; 15];
                                 let mut n = 0;
                                 for j in 0..5 {
                                     for i in 0..3 {
+                                        if mask[key] & (1 << (j * 3 + i)) != 0 { continue; }
                                         let x = (col * 6 + i * 2 + 1) * width / 192;
                                         let y = (row * 10 + j * 2 + 1) * height / 240;
                                         let rgb = GetPixel(mem, x, y).0;
@@ -310,9 +337,8 @@ pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow) -> Option<Vec
                                         }
                                     }
                                 }
-                                if n >= 8 {
-                                    let gray = tile_gray(&mut values[..n]);
-                                    samples.push(((f64::from(col)+0.5)/32., (f64::from(row)+0.5)/24., [gray;3]));
+                                if n >= 3 {
+                                    tiles[key] = Some(tile_gray(&mut values[..n]));
                                 }
                             }
                         }
@@ -323,6 +349,15 @@ pub async fn sample_desktop_backdrop(window: tauri::WebviewWindow) -> Option<Vec
             if !bitmap.0.is_null() { let _ = DeleteObject(bitmap); }
             if !mem.0.is_null() { let _ = DeleteDC(mem); }
             ReleaseDC(HWND::default(),screen);
+        }
+        let mut samples = Vec::with_capacity(tiles.len());
+        for (key, seen) in visible.iter().enumerate() {
+            if !seen { continue; }
+            if let Some(gray) = background_gray(&tiles, key) {
+                let x = (key % 32) as f64 + 0.5;
+                let y = (key / 32) as f64 + 0.5;
+                samples.push((x / 32., y / 24., [gray; 3]));
+            }
         }
         (!samples.is_empty()).then_some(samples)
     }
@@ -341,6 +376,18 @@ pub async fn wallpaper_source_revision() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn covered_tiles_use_only_nearby_background() {
+        let mut tiles = [None; 768];
+        tiles[31] = Some(255);
+        assert_eq!(background_gray(&tiles, 32), None);
+        tiles[0] = Some(70);
+        tiles[64] = Some(90);
+        assert_eq!(background_gray(&tiles, 32), Some(80));
+        assert_eq!(background_gray(&tiles, 0), Some(70));
+        assert_eq!(background_gray(&tiles, 767), None);
+    }
 
     #[test]
     fn tile_ignores_text_on_light_and_dark_wallpaper() {

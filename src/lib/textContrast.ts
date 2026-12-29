@@ -179,6 +179,15 @@ export function stableBackdrop() {
       const [x, y] = sample;
       current.set(Math.floor(y * 24) * 32 + Math.floor(x * 32), sample);
     }
+    // A window move or a new desktop changes many tiles at once. A few
+    // changing tiles are more likely to be antialiasing or transient UI.
+    let largeChanges = 0;
+    for (const [key, sample] of current) {
+      const before = tiles.get(key)?.[2][0];
+      if (before !== undefined && Math.abs(before - sample[2][0]) >= 32) largeChanges++;
+    }
+    const sceneChanged = largeChanges >= Math.max(4, current.size * 0.15);
+    for (const key of candidates.keys()) if (!current.has(key)) candidates.delete(key);
     let changed = false;
     for (const [key, sample] of current) {
       const before = tiles.get(key)?.[2][0];
@@ -187,7 +196,7 @@ export function stableBackdrop() {
         const delta = Math.abs(before - value);
         const flips = (before < 118) !== (value < 118);
         // A dead band prevents dithering across the black/white threshold.
-        if (delta < 12 && !flips) {
+        if ((!flips && delta < 12) || (flips && Math.abs(value - 118) < 4 && delta < 12)) {
           candidates.delete(key);
           continue;
         }
@@ -204,7 +213,7 @@ export function stableBackdrop() {
         }
         // Require repeated, same-side evidence near the contrast threshold.
         // A real change must eventually settle even within the dead band.
-        if (matching < 2 || delta < 32) {
+        if (!sceneChanged || matching < 2 || delta < 32) {
           const waiting = candidates.get(key);
           if (waiting === undefined || (waiting < 118) !== (value < 118) || Math.abs(waiting - value) > 12) {
             candidates.set(key, value);

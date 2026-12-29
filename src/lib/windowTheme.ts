@@ -154,9 +154,40 @@ export async function sampleWallpaperTheme(): Promise<WallpaperTheme | null> {
   }
 }
 
+// Match the native 32 × 24 tiles, each with 3 × 5 sample points. Send
+// occupancy bits only, never text, images or input values.
+export function foregroundMask() {
+  const mask = new Array<number>(32 * 24).fill(0);
+  const card = document.querySelector(".widget-card");
+  if (!card || !innerWidth || !innerHeight) return mask;
+  const cover = (rect: DOMRect) => {
+    if (!rect.width || !rect.height) return;
+    const left = Math.max(0, Math.ceil((rect.left - 1) * 96 / innerWidth - .5));
+    const top = Math.max(0, Math.ceil((rect.top - 1) * 120 / innerHeight - .5));
+    const right = Math.min(96, (rect.right + 1) * 96 / innerWidth - .5);
+    const bottom = Math.min(120, (rect.bottom + 1) * 120 / innerHeight - .5);
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        mask[Math.floor(y / 5) * 32 + Math.floor(x / 3)] |= 1 << ((y % 5) * 3 + x % 3);
+      }
+    }
+  };
+  const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent?.trim() || node.parentElement?.closest("style,script,textarea,select")) continue;
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) cover(rect);
+  }
+  for (const control of card.querySelectorAll("input,select,svg,.task-add-button")) {
+    cover(control.getBoundingClientRect());
+  }
+  return mask;
+}
+
 export async function sampleDesktopBackdrop(): Promise<readonly BackdropSample[] | null> {
   try {
-    return await invoke<readonly BackdropSample[] | null>("sample_desktop_backdrop");
+    return await invoke<readonly BackdropSample[] | null>("sample_desktop_backdrop", { mask: foregroundMask() });
   } catch {
     return null;
   }

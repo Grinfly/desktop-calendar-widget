@@ -493,6 +493,21 @@ test("隐藏、局部缺样、阈值抖动和单格文字干扰不会重置颜�
   assert.equal(filter(grid(190)),changed);
 });
 
+test("静止桌面上连续的临界亮度抖动和整行短暂反色不会带动文字闪烁", () => {
+  const sample = (base, row) => Array.from({ length: 768 }, (_, i) => {
+    const v = Math.floor(i / 32) === 8 ? row : base;
+    return [((i % 32) + .5) / 32, (Math.floor(i / 32) + .5) / 24, [v, v, v]];
+  });
+  const filter = stableBackdrop();
+  const first = filter(sample(116, 116));
+  for (const gray of [119, 120, 121, 116, 230, 116, 230, 116]) {
+    assert.equal(filter(sample(116, gray)), first);
+  }
+  assert.equal(filter(sample(116, 190)), first);
+  assert.equal(filter(sample(116, 190))[256][2][0], 190);
+  assert.equal(filter(sample(220, 220))[0][2][0], 220);
+});
+
 test("多行编辑框覆盖超过百格时仍能识别混合背景", () => {
   const background = Array.from({length:768}, (_,i) => {
     const v = i % 32 < 14 ? 13 : 184;
