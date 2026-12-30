@@ -11,6 +11,8 @@ type Args = TaskPatch & Partial<ExtensionSettings> & {
   limit?: number;
   offset?: number;
   confirm?: boolean;
+  toDateKey?: string | null;
+  allowDuplicate?: boolean;
   timeField?: "createdAt" | "updatedAt" | "completedAt" | "archivedAt" | "lastEditedAt";
   from?: string;
   to?: string;
@@ -76,11 +78,19 @@ export async function execute(api: ExtensionAPI, name: string, args: Args) {
     return { total: matches.length, items: matches.slice(offset, offset + limit).map(record) };
   }
   if (patch.color !== undefined) patch.color = paletteColor(patch.color);
-  const find = (key: string) => {
-    const item = api.tasks.list(dateKey).find(entry => entry.task.id === key);
+  const find = (key: string, day = dateKey) => {
+    const item = api.tasks.list(day).find(entry => entry.task.id === key);
     if (!item) throw new Error("未找到待办，请核对日期和 ID");
     return record(item);
   };
+  if (name === "cando_move_task" || name === "cando_copy_task") {
+    if (args.toDateKey === undefined) throw new Error("请指定目标日期或 null");
+    const action = name === "cando_move_task" ? "move" : "copy";
+    const targetId = api.tasks[action](dateKey, id, args.toDateKey, args.allowDuplicate);
+    const item = find(targetId, args.toDateKey);
+    await api.tasks.flush();
+    return item;
+  }
   let key = id;
   if (name === "cando_create_task") {
     const { title, ...initial } = patch;

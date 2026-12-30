@@ -86,7 +86,9 @@ api.tasks.update("2026-11-13", id, { done: true, note: "整理完成" });
 api.tasks.remove("2026-11-13", id);
 ```
 
-修改字段支持 `title`、`done`、`note`、`color`，长期待办还支持 `archived`。使用 `color: ""` 清除颜色。创建时可用第三个参数一次传入标题以外的初始字段。图片引用和其他字段会保留，本版不开放图片文件管理、任务跨日期移动及月报写入。
+修改字段支持 `title`、`done`、`note`、`color`，长期待办还支持 `archived`。使用 `color: ""` 清除颜色。创建时可用第三个参数一次传入标题以外的初始字段。图片引用和其他字段会保留，本版不开放图片文件管理及月报写入。
+
+移动和复制需声明 tasks:transfer、tasks:read 和 tasks:write。api.tasks.move(dateKey, id, toDateKey) 保留原 ID 与历史，api.tasks.copy(dateKey, id, toDateKey) 返回新 ID 并重置完成状态、提醒与归档。日期传 null 表示长期待办。两者均由宿主保留图片和备注，默认拒绝目标同名冲突，确认要保留两条时第四个参数可传 true。长期待办带有提醒或已归档时，禁止直接移动到日期列表。操作后使用 api.tasks.flush() 等待保存。
 
 依赖时间字段的插件请声明 `tasks:timestamps` 以检查宿主兼容性。宿主自动记录只读的 createdAt、updatedAt、completedAt 和长期待办的 archivedAt，均为 ISO 8601 UTC 字符串。旧数据缺失的时间保持为空。内容、颜色、图片或提醒改变时才记录编辑时间。完成、归档分别记录时间，撤销时清除对应记录。
 

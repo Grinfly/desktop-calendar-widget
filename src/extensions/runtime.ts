@@ -177,6 +177,14 @@ export class ExtensionRuntime {
       if (typeof command.id !== "string" || !command.id) throw new Error("任务 ID 无效");
       this.host.writeTask(command);
     };
+    const transfer = (type: "copy" | "move", dateKey: string | null, id: string, toDateKey: string | null, allowDuplicate?: boolean) => {
+      requireCapability("tasks:transfer");
+      requireCapability("tasks:read");
+      validateDateKey(toDateKey);
+      const targetId = type === "move" ? id : crypto.randomUUID();
+      write({ type, dateKey, id, toDateKey, targetId, allowDuplicate });
+      return targetId;
+    };
     const timer = (callback: () => void, milliseconds: number, repeat: boolean): Cleanup => {
       assertActive();
       if (!Number.isFinite(milliseconds) || milliseconds < (repeat ? 100 : 0) || milliseconds > 2_147_483_647) {
@@ -255,6 +263,8 @@ export class ExtensionRuntime {
           return id;
         },
         update: (dateKey, id, patch) => write({ type: "update", dateKey, id, patch: normalizeTaskPatch(patch) }),
+        move: (...args) => transfer("move", ...args),
+        copy: (...args) => transfer("copy", ...args),
         remove: (dateKey, id) => write({ type: "remove", dateKey, id }),
       },
       events: {

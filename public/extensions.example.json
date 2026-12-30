@@ -3,7 +3,7 @@
     {
       "id": "mcp",
       "name": "CanDo MCP",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "description": "通过本机 stdio 连接 AI 客户端，可读写待办和设置。无需密钥，停用即可断开。"
     },
     {

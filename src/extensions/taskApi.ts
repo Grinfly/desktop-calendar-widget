@@ -47,10 +47,35 @@ export function listExtensionTasks(data: AppData, dateKey?: string | null): Exte
   return structuredClone(records);
 }
 
-/** 命令在入口校验；已被其他操作删除的记录按无操作处理。 */
+function replaceList(data: AppData, day: string | null, list: LongTermTask[]): AppData {
+  return day === null
+    ? { ...data, longTermTasks: list }
+    : { ...data, tasks: { ...data.tasks, [day]: list } };
+}
 export function applyTaskCommand(data: AppData, command: TaskCommand): AppData {
   const { dateKey, id } = command;
   const list: LongTermTask[] = dateKey === null ? data.longTermTasks ?? [] : data.tasks[dateKey] ?? [];
+  if ("toDateKey" in command) {
+    const { toDateKey, targetId } = command;
+    const moving = command.type === "move";
+    validateDateKey(toDateKey);
+    const matches = list.filter(task => task.id === id);
+    if (matches.length !== 1) throw new Error("来源待办不存在或 ID 重复，请重新查询");
+    const source = matches[0];
+    if (moving && dateKey === toDateKey) return data;
+    const target = toDateKey === null ? data.longTermTasks ?? [] : data.tasks[toDateKey] ?? [];
+    if (target.some(task => task.id === targetId)) throw new Error("目标已存在相同 ID 的待办");
+    if (command.allowDuplicate !== true && target.some(task => task.title.trim() === source.title.trim())) {
+      throw new Error("目标已存在同名待办，请先核对。确认要保留两条时才传 allowDuplicate=true");
+    }
+    if (moving && source.archived) throw new Error("请先恢复已归档的待办，或使用复制");
+    if (moving && source.reminder) throw new Error("日期待办不支持提醒，请先处理原提醒，或使用复制");
+    const { reminder, archived, archivedAt, ...fields } = source;
+    const item = moving ? fields : newTask({ ...fields, id: targetId, done: false });
+    // Both lists change in one host update. Attachments stay inside the host.
+    const base = moving ? replaceList(data, dateKey, list.filter(task => task.id !== id)) : data;
+    return replaceList(base, toDateKey, [...target, item]);
+  }
   let next: LongTermTask[];
   if (command.type === "create") {
     if (list.some((task) => task.id === id)) return data;
@@ -61,9 +86,7 @@ export function applyTaskCommand(data: AppData, command: TaskCommand): AppData {
       ? list.filter((task) => task.id !== id)
       : list.map((task) => task.id === id ? editTask(task, command.patch) : task);
   }
-  return dateKey === null
-    ? { ...data, longTermTasks: next }
-    : { ...data, tasks: { ...data.tasks, [dateKey]: next } };
+  return replaceList(data, dateKey, next);
 }
 
 export function diffTasks(before: ExtensionTask[], after: ExtensionTask[]): TaskChange[] {

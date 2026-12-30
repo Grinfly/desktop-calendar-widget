@@ -80,7 +80,7 @@ test("MCP 客户端与插件工具", async t => {
   await server.connect(right);
   await client.connect(left);
   t.after(() => client.close());
-  assert.equal((await client.listTools()).tools.length, 6);
+  assert.equal((await client.listTools()).tools.length, 8);
   assert.deepEqual(await ok("get_settings"), { backgroundOpacity: 100 });
   assert.equal((await ok("update_settings", { backgroundOpacity: 72 })).backgroundOpacity, 72);
   assert.equal((await call("update_settings", { backgroundOpacity: 200 })).isError, true);
@@ -125,6 +125,39 @@ test("MCP 客户端与插件工具", async t => {
     assert.equal((await call("update_task", { ...target, done: false })).isError, true);
   }
   assert.equal((await ok("list_tasks")).total, 0);
+  const original = { id: "photo", title: "图文", note: "说明[图片1]", noteImages: ["data:image/png;base64,AAAA"],
+    color: "lemon", done: true, createdAt: "2025-01-01T00:00:00.000Z", completedAt: "2025-02-01T00:00:00.000Z" };
+  const day = "2026-12-30", other = "2026-12-31";
+  const transfer = { dateKey: null, id: original.id, toDateKey: day };
+  data.longTermTasks = [original];
+  for (const key of ["reminder", "archived"]) {
+    data.longTermTasks = [{ ...original, [key]: key === "archived" ? true : { enabled: true } }];
+    assert.equal((await call("move_task", transfer)).isError, true);
+    assert.equal(data.longTermTasks.length, 1);
+  }
+  data.longTermTasks = [original];
+  assert.equal((await call("move_task", { ...transfer, toDateKey: "2026-02-30" })).isError, true);
+  const copy = await ok("copy_task", transfer);
+  assert.notEqual(copy.id, original.id);
+  assert.equal(copy.done, false);
+  assert.notEqual(copy.createdAt, original.createdAt);
+  assert.equal(copy.completedAt, undefined);
+  assert.deepEqual(data.tasks[day][0].noteImages, original.noteImages);
+  assert.deepEqual(data.longTermTasks, [original]);
+  assert.equal((await call("move_task", transfer)).isError, true);
+  assert.equal((await call("copy_task", transfer)).isError, true);
+  assert.equal(data.tasks[day].length, 1);
+  const moved = await ok("move_task", { ...transfer, allowDuplicate: true });
+  assert.equal(moved.imageCount, 1);
+  assert.equal(moved.noteImages, undefined);
+  assert.deepEqual(data.tasks[day][1], original);
+  assert.equal(data.longTermTasks.length, 0);
+  assert.equal((await call("move_task", transfer)).isError, true);
+  await ok("move_task", { ...transfer, dateKey: day, toDateKey: other });
+  assert.deepEqual(data.tasks[other], [original]);
+  await ok("move_task", { ...transfer, dateKey: other, toDateKey: null });
+  assert.deepEqual(data.longTermTasks, [original]);
+  assert.equal(data.tasks[other].length, 0);
   failSave = true;
   assert.match((await call("create_task", { dateKey: null, title: "测试" })).content[0].text, /保存失败/);
   app.dispose();
@@ -135,7 +168,7 @@ test("已安装 CanDo --mcp 只读联调", { skip: !process.env.CANDO_TEST_EXE, 
   const client = new Client({ name: "cando-smoke", version: "1" });
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({ command: process.env.CANDO_TEST_EXE, args: ["--mcp"] }));
-  assert.equal((await client.listTools()).tools.length, 6);
+  assert.equal((await client.listTools()).tools.length, 8);
   const result = await client.callTool({ name: "cando_get_settings", arguments: {} });
   assert.equal(typeof JSON.parse(result.content[0].text).backgroundOpacity, "number");
 });

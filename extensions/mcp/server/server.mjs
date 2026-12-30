@@ -2,12 +2,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 export function createServer(execute) {
-  const server = new McpServer({ name: "cando", version: "2.1.0" });
+  const server = new McpServer({ name: "cando", version: "2.2.0" });
 
   function register(name, description, shape, readOnlyHint = false) {
     server.registerTool(name, {
       description, inputSchema: z.strictObject(shape),
-      annotations: { readOnlyHint, destructiveHint: name === "cando_delete_task", openWorldHint: false },
+      annotations: { readOnlyHint, destructiveHint: name === "cando_delete_task" || name === "cando_move_task", openWorldHint: false },
     }, async args => {
       const value = await execute(name, args);
       return { content: [{ type: "text", text: JSON.stringify(value) }] };
@@ -37,6 +37,13 @@ export function createServer(execute) {
   register("cando_update_task", "仅修改指定字段，done 可完成或重新打开待办", {
     ...target, title: title.optional(), ...details,
   });
+  const transfer = {
+    ...target,
+    toDateKey: dateKey.describe("目标日期 YYYY-MM-DD，转入长期待办传 null"),
+    allowDuplicate: z.boolean().optional().describe("仅在用户确认保留目标同名待办时传 true，默认拒绝重复"),
+  };
+  register("cando_move_task", "移动原待办，保留 ID、备注、图片、颜色、完成状态和创建时间。dateKey 为来源，长期传 null。请勿用新建再删除代替移动。有提醒或已归档时先询问用户。", transfer);
+  register("cando_copy_task", "复制为新的未完成待办，保留备注、图片及颜色，原项不变。不复制提醒和归档状态。dateKey 为来源，长期传 null。", transfer);
   register("cando_delete_task", "永久删除一条待办，需用户明确要求", { ...target, confirm: z.literal(true) });
   register("cando_get_settings", "读取可修改的 CanDo 桌面设置", {}, true);
   register("cando_update_settings", "修改背景不透明度、班休标记、跟随壁纸、文字跟色或窗口模式", {
